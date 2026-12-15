@@ -1,0 +1,2687 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IndusFlow — Diagnóstico Mecánico Guiado & Gestión de Flujos</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Chart.js para Dashboard Analítico -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Patrón de cuadrícula sutil para el editor de diagramas */
+    .canvas-grid {
+      background-color: #F1F5F9;
+      background-image: 
+        linear-gradient(to right, #E2E8F0 1px, transparent 1px),
+        linear-gradient(to bottom, #E2E8F0 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    /* Scrollbars limpios */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    .node-card {
+      user-select: none;
+      touch-action: none;
+      transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .node-card:hover {
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- BARRA SUPERIOR INDUSTRIAL -->
+  <header class="bg-[#039AE5] text-white shadow-lg sticky top-0 z-40 border-b border-sky-600">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <!-- Marca -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white text-[#039AE5] flex items-center justify-center font-extrabold shadow-md shrink-0">
+          <i data-lucide="wrench" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-base sm:text-lg text-white">IndusFlow</span>
+            <span class="hidden sm:inline-block text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white/20 text-white border border-white/30">Mantenimiento</span>
+          </div>
+          <p class="text-[11px] text-white/90 hidden sm:block">Guía Interactiva de Diagnóstico & Control de Planta</p>
+        </div>
+      </div>
+
+      <!-- Navegación Principal -->
+      <nav class="flex items-center gap-1 sm:gap-2 bg-sky-700/40 p-1 rounded-xl border border-white/25">
+        <button onclick="switchTab('operator')" id="tab-operator" class="nav-btn flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-[#039AE5] shadow cursor-pointer">
+          <i data-lucide="play-circle" class="w-4 h-4"></i>
+          <span>Operador</span>
+        </button>
+        <button onclick="switchTab('builder')" id="tab-builder" class="nav-btn hidden items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-white hover:bg-white/15 cursor-pointer">
+          <i id="tab-builder-lock-icon" data-lucide="git-fork" class="w-4 h-4 text-white"></i>
+          <span>Plantas & Flujos</span>
+        </button>
+        <button onclick="switchTab('dashboard')" id="tab-dashboard" class="nav-btn hidden items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-white hover:bg-white/15 cursor-pointer">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Dashboard</span>
+        </button>
+        <button onclick="openAdminLoginModal()" id="btn-admin-access" class="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-all text-white/90 hover:text-white hover:bg-white/15 cursor-pointer" title="Acceso restringido para supervisores e ingeniería">
+          <i data-lucide="shield-lock" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Acceso Restringido</span>
+        </button>
+      </nav>
+
+      <!-- Indicador de Sincronización -->
+      <button onclick="openFirebaseConfigModal()" class="hidden md:flex items-center gap-2 text-xs text-white bg-sky-700/40 hover:bg-sky-700/70 px-3 py-1.5 rounded-xl border border-white/25 transition-colors cursor-pointer" title="Configurar conexión a base de datos compartida en la nube">
+        <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></span>
+        <span id="sync-text">Conectando...</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES (TOASTS) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-8">
+
+    <!-- ===================================================================== -->
+    <!-- MÓDULO 1: VISTA OPERADOR (ASISTENTE GUIADO PASO A PASO)               -->
+    <!-- ===================================================================== -->
+    <section id="view-operator" class="space-y-6">
+      <!-- PANTALLA A: SELECCIÓN JERÁRQUICA (PLANTA -> MÁQUINA -> EQUIPO) E IDENTIFICACIÓN -->
+      <div id="op-setup-screen" class="max-w-3xl mx-auto space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-8">
+          <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-5 mb-6">
+            <div>
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 mb-2">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Protocolo Estándar de Operación
+              </span>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Iniciar Diagnóstico de Falla</h1>
+              <p class="text-sm text-slate-500 mt-1">Selecciona la ubicación, el equipo afectado e identifícate para seguir la secuencia guiada.</p>
+            </div>
+          </div>
+
+          <div class="space-y-5">
+            <!-- Jerarquía de 3 niveles antes del flujo -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">1. Planta</label>
+                <select id="op-plant-select" onchange="onOpPlantChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none">
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">2. Máquina / Línea</label>
+                <select id="op-machine-select" onchange="onOpMachineChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none">
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">3. Equipo con Falla</label>
+                <select id="op-equipment-select" onchange="onOpEquipmentChange()" class="w-full rounded-xl border-2 border-amber-400 bg-amber-50/40 px-3.5 py-3 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none">
+                </select>
+              </div>
+            </div>
+
+            <!-- Datos del Operador -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+              <div class="sm:col-span-1">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Operador (Nombre y Apellido) *</label>
+                <input type="text" id="op-operator-name" placeholder="Ej. Carlos Pérez" class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm font-medium focus:border-blue-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Turno</label>
+                <select id="op-shift-select" class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm font-medium bg-white focus:border-blue-600 focus:outline-none">
+                  <option value="Turno A">Turno A</option>
+                  <option value="Turno B">Turno B</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Orden / Observación (Opcional)</label>
+                <input type="text" id="op-order-note" placeholder="Ej. Lote #402 / Línea 90" class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm font-medium focus:border-blue-600 focus:outline-none" />
+              </div>
+            </div>
+
+            <!-- Botón de Inicio -->
+            <div class="pt-4">
+              <button onclick="startDiagnosticSession()" class="w-full py-4 px-6 rounded-2xl bg-[#039AE5] hover:bg-sky-600 active:scale-[0.99] text-white font-extrabold text-base sm:text-lg shadow-lg flex items-center justify-center gap-3 transition-all cursor-pointer">
+                <i data-lucide="play" class="w-6 h-6 text-white fill-white"></i>
+                <span>COMENZAR DIAGNÓSTICO GUIADO</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accesos rápidos por tarjetas de equipos de la máquina seleccionada -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
+            <i data-lucide="cpu" class="w-4 h-4 text-slate-400"></i> Equipos disponibles en la máquina seleccionada
+          </h2>
+          <div id="op-quick-equipments" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- PANTALLA B: EJECUCIÓN PASO A PASO (SIN RELOJ VISIBLE) -->
+      <div id="op-runner-screen" class="hidden max-w-3xl mx-auto space-y-4">
+        <!-- Cabecera de contexto de la sesión -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-bold">
+              <i data-lucide="cog" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 font-medium">
+                <span id="run-plant-badge">Planta</span>
+                <span>•</span>
+                <span id="run-machine-badge">Máquina</span>
+              </div>
+              <h2 id="run-equipment-title" class="text-base sm:text-lg font-extrabold text-slate-900">Equipo</h2>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="run-step-counter" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200">Paso 1</span>
+            <button onclick="confirmCancelSession()" class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors" title="Cancelar diagnóstico">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- TARJETA CENTRAL DEL PASO ACTUAL -->
+        <div id="run-card" class="bg-white rounded-3xl shadow-md border-2 border-slate-200 overflow-hidden transition-all">
+          <!-- Banda superior de tipo de paso -->
+          <div id="run-type-banner" class="px-6 py-3 bg-blue-600 text-white flex items-center justify-between">
+            <span id="run-type-label" class="text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center gap-2">
+              <i data-lucide="check-square" class="w-4 h-4"></i> ACTIVIDAD A REALIZAR
+            </span>
+            <span id="run-node-id" class="font-mono-code text-xs opacity-80">#000</span>
+          </div>
+
+          <div class="p-6 sm:p-10 space-y-6">
+            <!-- Texto principal de la instrucción o pregunta -->
+            <p id="run-step-text" class="text-xl sm:text-3xl font-extrabold text-slate-900 leading-snug">
+              Cargando instrucción...
+            </p>
+
+            <!-- Nota técnica adicional (si fue agregada en el editor) -->
+            <div id="run-step-note-box" class="hidden rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+              <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-amber-800">Referencia Técnica / Seguridad</p>
+                <p id="run-step-note-text" class="text-sm text-amber-950 mt-1 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- Imagen de referencia (si fue agregada en el editor) -->
+            <div id="run-step-image-box" class="hidden rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+              <div class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                  <i data-lucide="image" class="w-3.5 h-3.5"></i> Imagen de Referencia Visual
+                </span>
+              </div>
+              <div class="p-3 flex justify-center bg-white">
+                <img id="run-step-image" src="" alt="Referencia del paso" class="max-h-72 w-auto rounded-xl object-contain" onerror="this.parentElement.parentElement.classList.add('hidden')" />
+              </div>
+            </div>
+
+            <!-- ZONA DE BOTONES DE ACCIÓN (DINÁMICOS SEGÚN PROCESO O DECISIÓN) -->
+            <div id="run-actions-container" class="pt-4 space-y-3">
+              <!-- Se inyecta dinámicamente -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra inferior de navegación de retroceso y ruta reciente -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button id="btn-prev-step" onclick="goBackOneStep()" disabled class="flex items-center gap-2 px-4 py-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm shadow-sm hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Paso Anterior (Corregir)</span>
+          </button>
+          <div class="text-xs text-slate-500 font-medium">
+            Operador: <strong id="run-operator-footer" class="text-slate-700"></strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANTALLA C: CIERRE Y CONFIRMACIÓN DE REGISTRO -->
+      <div id="op-finish-screen" class="hidden max-w-2xl mx-auto">
+        <div class="bg-white rounded-3xl shadow-md border border-slate-200 p-6 sm:p-10 text-center space-y-6">
+          <div id="finish-icon-wrap" class="w-20 h-20 rounded-2xl mx-auto flex items-center justify-center bg-emerald-100 text-emerald-600">
+            <i data-lucide="check-circle-2" class="w-12 h-12"></i>
+          </div>
+          <div>
+            <span id="finish-status-badge" class="inline-block text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 mb-2">
+              Diagnóstico Finalizado
+            </span>
+            <h2 id="finish-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900">Registro Guardado en Base de Datos</h2>
+            <p id="finish-subtitle" class="text-sm text-slate-600 mt-2 max-w-md mx-auto">
+              La secuencia completa y los tiempos de intervención han sido sincronizados correctamente con el sistema central.
+            </p>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl border border-slate-200 p-4 text-left space-y-2 text-sm">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Planta / Máquina:</span>
+              <span id="finish-location" class="font-bold text-slate-800"></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Equipo:</span>
+              <span id="finish-equipment" class="font-bold text-slate-800"></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Pasos ejecutados:</span>
+              <span id="finish-steps-count" class="font-bold text-slate-800"></span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Resultado:</span>
+              <span id="finish-outcome" class="font-bold"></span>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3 pt-2">
+            <button onclick="resetToOperatorSetup()" class="w-full py-4 px-5 rounded-2xl bg-[#039AE5] hover:bg-sky-600 text-white font-extrabold text-sm sm:text-base shadow flex items-center justify-center gap-2 cursor-pointer">
+              <i data-lucide="rotate-ccw" class="w-5 h-5 text-white"></i>
+              <span>Nuevo Diagnóstico</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MÓDULO 2: GESTOR ESCALABLE DE PLANTAS Y EDITOR VISUAL DE DIAGRAMAS     -->
+    <!-- ===================================================================== -->
+    <section id="view-builder" class="hidden space-y-5">
+      <!-- Cabecera y Selector Jerárquico de Administración -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                <i data-lucide="layers" class="w-5 h-5 text-amber-500"></i>
+                Gestor Escalable de Plantas & Editor de Diagramas
+              </h1>
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <i data-lucide="unlock" class="w-3 h-3"></i> Sesión Admin Activa
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Crea plantas, máquinas y equipos, o diseña diagramas de flujo interactivos sin depender de herramientas externas.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300 transition-colors">
+              <i data-lucide="upload" class="w-4 h-4 text-blue-600"></i>
+              <span>Importar CSV Lucidchart</span>
+              <input type="file" id="lucid-csv-input" accept=".csv" onchange="handleLucidCsvUpload(event)" class="hidden" />
+            </label>
+            <button onclick="openChangeAdminPassModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300 transition-colors cursor-pointer" title="Configurar contraseñas de Supervisor y Jefe">
+              <i data-lucide="key-round" class="w-4 h-4 text-amber-600"></i>
+              <span>Gestionar Claves</span>
+            </button>
+            <button onclick="saveCatalogToFirestore()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Guardar Cambios</span>
+            </button>
+            <button onclick="lockAdminSession()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-extrabold shadow-sm transition-colors cursor-pointer" title="Cerrar sesión restringida">
+              <i data-lucide="lock" class="w-4 h-4"></i>
+              <span>Cerrar Sesión</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Controles de Jerarquía: Planta -> Máquina -> Equipo -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Nivel 1: Planta -->
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Nivel 1: Planta</span>
+              <button onclick="promptCreateEntity('plant')" class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Nueva Planta
+              </button>
+            </div>
+            <select id="adm-plant-select" onchange="onAdmPlantChange()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"></select>
+          </div>
+
+          <!-- Nivel 2: Máquina -->
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Nivel 2: Máquina / Línea</span>
+              <button onclick="promptCreateEntity('machine')" class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Nueva Máquina
+              </button>
+            </div>
+            <select id="adm-machine-select" onchange="onAdmMachineChange()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"></select>
+          </div>
+
+          <!-- Nivel 3: Equipo -->
+          <div class="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">Nivel 3: Equipo (Diagrama)</span>
+              <button onclick="promptCreateEntity('equipment')" class="text-xs font-bold text-amber-700 hover:text-amber-900 flex items-center gap-1 cursor-pointer">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Nuevo Equipo
+              </button>
+            </div>
+            <select id="adm-equipment-select" onchange="onAdmEquipmentChange()" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"></select>
+          </div>
+        </div>
+      </div>
+
+      <!-- ÁREA DE TRABAJO DEL EDITOR DE DIAGRAMAS (LIENZO VISUAL + INSPECTOR) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        
+        <!-- Lienzo Visual Interactivo (8 columnas en desktop) -->
+        <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+          <!-- Barra de Herramientas Tipo Lucidchart -->
+          <div class="bg-slate-900 text-white px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Agregar Bloque:</span>
+              <button onclick="addDiagramNode('T_START')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Bloque de Inicio">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span> Inicio
+              </button>
+              <button onclick="addDiagramNode('P')" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Actividad o Paso Mecánico">
+                <span class="w-2.5 h-2.5 rounded-sm bg-white"></span> Proceso
+              </button>
+              <button onclick="addDiagramNode('D')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer" title="Pregunta con bifurcación Sí / No">
+                <span class="w-2.5 h-2.5 rotate-45 bg-slate-950"></span> Decisión (Sí/No)
+              </button>
+              <button onclick="addDiagramNode('T_END')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Bloque de Fin">
+                <span class="w-2.5 h-2.5 rounded-full bg-white"></span> Fin
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="autoLayoutCurrentFlow()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1 cursor-pointer" title="Auto-ordenar bloques">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5 text-amber-400"></i> Ordenar
+              </button>
+              <button onclick="zoomCanvas(-0.1)" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer" title="Alejar">-</button>
+              <span id="canvas-zoom-label" class="text-xs font-mono-code px-1">100%</span>
+              <button onclick="zoomCanvas(0.1)" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer" title="Acercar">+</button>
+            </div>
+          </div>
+
+          <!-- Contenedor con scroll del Lienzo SVG + Nodos Arrastrables -->
+          <div id="diagram-scroll-wrapper" class="relative w-full h-[540px] overflow-auto canvas-grid">
+            <div id="diagram-stage" class="relative origin-top-left" style="width: 2800px; height: 2400px;">
+              <!-- Capa SVG para flechas y etiquetas Sí/No -->
+              <svg id="diagram-edges-svg" class="absolute inset-0 w-full h-full pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow-default" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#64748B" />
+                  </marker>
+                  <marker id="arrow-yes" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#059669" />
+                  </marker>
+                  <marker id="arrow-no" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#DC2626" />
+                  </marker>
+                </defs>
+              </svg>
+              <!-- Capa HTML para tarjetas de bloques -->
+              <div id="diagram-nodes-layer" class="absolute inset-0"></div>
+            </div>
+          </div>
+
+          <!-- Leyenda inferior del lienzo -->
+          <div class="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div class="flex items-center gap-4">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-purple-600 inline-block"></span> Inicio</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-600 inline-block"></span> Proceso</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500 inline-block"></span> Decisión</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-600 inline-block"></span> Fin</span>
+            </div>
+            <span>Arrastra los bloques para moverlos • Haz clic en un bloque para editar sus conexiones</span>
+          </div>
+        </div>
+
+        <!-- Panel Inspector de Propiedades del Bloque Seleccionado (4 columnas en desktop) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+              <i data-lucide="sliders" class="w-4 h-4 text-blue-600"></i>
+              Propiedades del Bloque
+            </h3>
+            <span id="insp-node-badge" class="font-mono-code text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">Ninguno</span>
+          </div>
+
+          <div id="inspector-empty" class="py-12 text-center space-y-2 text-slate-400">
+            <i data-lucide="mouse-pointer-click" class="w-10 h-10 mx-auto opacity-50"></i>
+            <p class="text-sm font-medium text-slate-600">Selecciona un bloque en el diagrama</p>
+            <p class="text-xs">Podrás editar su texto, definir hacia qué pasos conecta (Sí / No) y adjuntar imágenes o notas técnicas.</p>
+          </div>
+
+          <div id="inspector-form" class="hidden space-y-4">
+            <!-- Tipo y Punto de Inicio -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tipo de Figura</label>
+                <select id="insp-type" onchange="updateSelectedNodeFromInspector()" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-bold bg-white">
+                  <option value="P">Proceso (Actividad)</option>
+                  <option value="D">Decisión (Sí / No)</option>
+                  <option value="T">Terminador (Inicio / Fin)</option>
+                </select>
+              </div>
+              <div class="flex items-end">
+                <button id="insp-set-start-btn" onclick="setAsStartNode()" class="w-full py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer">
+                  Marcar como Inicio
+                </button>
+              </div>
+            </div>
+
+            <!-- Texto de la actividad o pregunta -->
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Texto de Actividad / Pregunta</label>
+              <textarea id="insp-text" rows="3" oninput="updateSelectedNodeFromInspector()" class="w-full rounded-xl border border-slate-300 p-2.5 text-sm font-medium focus:border-blue-600 focus:outline-none"></textarea>
+            </div>
+
+            <!-- Conexiones de Salida (Flechas) -->
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-3">
+              <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <i data-lucide="git-merge" class="w-3.5 h-3.5 text-blue-600"></i> Conexiones (Siguiente Paso)
+              </p>
+
+              <!-- Salida para Proceso / Terminador -->
+              <div id="insp-conn-single" class="space-y-1">
+                <label class="block text-xs font-semibold text-slate-600">Conecta hacia:</label>
+                <select id="insp-out-next" onchange="updateSelectedNodeConnections()" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"></select>
+              </div>
+
+              <!-- Salidas para Decisión (Sí / No) -->
+              <div id="insp-conn-decision" class="hidden space-y-2.5">
+                <div>
+                  <label class="block text-xs font-bold text-emerald-700 mb-1">Si la respuesta es "SÍ" va a:</label>
+                  <select id="insp-out-yes" onchange="updateSelectedNodeConnections()" class="w-full rounded-xl border border-emerald-300 bg-white px-2.5 py-2 text-xs font-semibold"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-red-700 mb-1">Si la respuesta es "NO" va a:</label>
+                  <select id="insp-out-no" onchange="updateSelectedNodeConnections()" class="w-full rounded-xl border border-red-300 bg-white px-2.5 py-2 text-xs font-semibold"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Referencia Técnica / Seguridad -->
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nota Técnica / Seguridad (Opcional)</label>
+              <textarea id="insp-note" rows="2" oninput="updateSelectedNodeFromInspector()" placeholder="Ej. Usar llave Allen de 5 mm. Verificar presión en 6 bar." class="w-full rounded-xl border border-slate-300 p-2.5 text-xs focus:border-blue-600 focus:outline-none"></textarea>
+            </div>
+
+            <!-- Imagen de Referencia -->
+            <div class="space-y-2">
+              <label class="block text-[11px] font-bold uppercase text-slate-500">Imagen de Referencia (URL o Subir Foto)</label>
+              <input type="text" id="insp-image-url" oninput="updateSelectedNodeFromInspector()" placeholder="https://... o sube una foto abajo" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs" />
+              <div class="flex items-center gap-2">
+                <label class="flex-1 cursor-pointer text-center py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300">
+                  <i data-lucide="camera" class="w-3.5 h-3.5 inline mr-1"></i> Cargar Foto Local
+                  <input type="file" accept="image/*" onchange="handleNodeImageUpload(event)" class="hidden" />
+                </label>
+                <button onclick="clearNodeImage()" class="py-2 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 cursor-pointer">Quitar</button>
+              </div>
+            </div>
+
+            <!-- Eliminar Nodo -->
+            <div class="pt-3 border-t border-slate-100 flex justify-between items-center">
+              <button onclick="deleteSelectedNode()" class="w-full py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar este bloque
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MÓDULO 3: DASHBOARD ANALÍTICO & TRAZABILIDAD DE BASE DE DATOS         -->
+    <!-- ===================================================================== -->
+    <section id="view-dashboard" class="hidden space-y-6">
+      <!-- Barra de filtros superiores -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="activity" class="w-5 h-5 text-[#039AE5]"></i>
+            Dashboard de Mantenimiento & Tiempos de Respuesta
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Monitoreo en tiempo real de diagnósticos ejecutados, tiempos ocultos por actividad y escalamientos.</p>
+          <p id="dash-local-warning" class="hidden text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 mt-2 inline-flex items-center gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Modo Local: solo muestra registros hechos en este dispositivo. <button type="button" onclick="openFirebaseConfigModal()" class="underline text-[#039AE5] hover:text-sky-700 cursor-pointer">Conectar nube compartida</button></span>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="dash-filter-plant" onchange="renderDashboard()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"></select>
+          <select id="dash-filter-machine" onchange="renderDashboard()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"></select>
+          <select id="dash-filter-equipment" onchange="renderDashboard()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"></select>
+          <button onclick="exportLogsCsv()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Exportar Excel / CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas de KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Diagnósticos</p>
+          <p id="kpi-total" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Intervenciones registradas</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Tiempo Medio (MTTR)</p>
+          <p id="kpi-mttr" class="text-3xl font-extrabold text-[#039AE5] mt-1">0s</p>
+          <p class="text-xs text-slate-500 mt-1">Duración promedio por falla</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Resueltos en Línea</p>
+          <p id="kpi-resolved-rate" class="text-3xl font-extrabold text-emerald-600 mt-1">0%</p>
+          <p class="text-xs text-slate-500 mt-1">Sin escalar a mecánico</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Equipo Crítico</p>
+          <p id="kpi-top-eq" class="text-xl font-extrabold text-amber-600 mt-2 truncate">—</p>
+          <p id="kpi-top-eq-sub" class="text-xs text-slate-500 mt-1">Mayor frecuencia de fallas</p>
+        </div>
+      </div>
+
+      <!-- Gráficos Analíticos -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3">Intervenciones por Equipo</h3>
+          <div class="h-60"><canvas id="chart-by-equipment"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3">Tiempo Promedio por Equipo (seg)</h3>
+          <div class="h-60"><canvas id="chart-avg-time"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3">Resultado de Atención</h3>
+          <div class="h-60"><canvas id="chart-outcomes"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Tabla de Historial Detallado -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-extrabold text-slate-900 text-sm">Historial de Registros en Base de Datos</h3>
+          <span id="dash-table-count" class="text-xs font-bold text-slate-500">0 registros</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-4">Fecha / Hora</th>
+                <th class="py-3 px-4">Planta / Línea</th>
+                <th class="py-3 px-4">Equipo</th>
+                <th class="py-3 px-4">Operador / Turno</th>
+                <th class="py-3 px-4">Pasos</th>
+                <th class="py-3 px-4">Tiempo Total</th>
+                <th class="py-3 px-4">Estado Final</th>
+                <th class="py-3 px-4 text-right">Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="dash-logs-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: CONFIRMAR CANCELACIÓN DE DIAGNÓSTICO                         -->
+  <!-- ===================================================================== -->
+  <div id="modal-confirm-cancel" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center">
+        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h3 class="text-lg font-extrabold text-slate-900">¿Cancelar diagnóstico en curso?</h3>
+        <p class="text-xs text-slate-500 mt-1">Se perderá el progreso actual y no se registrará en la base de datos.</p>
+      </div>
+      <div class="flex gap-2.5 pt-2">
+        <button onclick="document.getElementById('modal-confirm-cancel').classList.add('hidden')" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">Continuar</button>
+        <button onclick="abortDiagnosticSession()" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer">Sí, Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CREAR NUEVA PLANTA, MÁQUINA O EQUIPO                         -->
+  <!-- ===================================================================== -->
+  <div id="modal-create-entity" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <h3 id="modal-entity-title" class="text-lg font-extrabold text-slate-900">Nuevo Elemento</h3>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Nombre</label>
+        <input type="text" id="modal-entity-input" placeholder="Ej. Planta Guayaquil / Línea 120 / Etiquetadora" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold focus:border-blue-600 focus:outline-none" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeCreateEntityModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">Cancelar</button>
+        <button onclick="confirmCreateEntity()" class="px-5 py-2.5 rounded-xl bg-[#039AE5] hover:bg-sky-600 text-white text-xs font-extrabold cursor-pointer">Crear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: DETALLE DE TIEMPOS POR PASO DE UNA INTERVENCIÓN              -->
+  <!-- ===================================================================== -->
+  <div id="modal-log-detail" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 id="detail-modal-title" class="font-extrabold text-sm sm:text-base">Detalle de Secuencia y Tiempos</h3>
+          <p id="detail-modal-sub" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="document.getElementById('modal-log-detail').classList.add('hidden')" class="text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="detail-modal-body" class="p-6 overflow-y-auto space-y-3 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: ACCESO PROTEGIDO POR ROLES (SUPERVISOR / JEFE)               -->
+  <!-- ===================================================================== -->
+  <div id="modal-admin-login" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-5 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+            <i data-lucide="shield-lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-base">Acceso Restringido por Perfil</h3>
+            <p class="text-xs text-slate-400">Supervisión (Dashboard) o Jefatura (Edición)</p>
+          </div>
+        </div>
+        <button onclick="closeAdminLoginModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="submitAdminLogin(event)" class="p-6 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Ingresa tu clave institucional. El sistema habilitará automáticamente las herramientas según tu nivel de acceso:
+        </p>
+
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="rounded-xl bg-blue-50/70 border border-blue-200 p-2.5">
+            <p class="font-extrabold text-blue-900">Supervisor</p>
+            <p class="text-blue-700 mt-0.5">Solo lectura de Dashboard y descarga Excel.</p>
+          </div>
+          <div class="rounded-xl bg-amber-50/70 border border-amber-200 p-2.5">
+            <p class="font-extrabold text-amber-900">Jefe / Ingeniería</p>
+            <p class="text-amber-700 mt-0.5">Dashboard + Edición de Plantas y Diagramas.</p>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Contraseña de Acceso</label>
+          <div class="relative">
+            <input type="password" id="admin-password-input" placeholder="Ingresa la contraseña..." autocomplete="current-password" class="w-full rounded-xl border border-slate-300 pl-3.5 pr-11 py-3 text-sm font-bold text-slate-900 focus:border-amber-500 focus:outline-none" />
+            <button type="button" onclick="togglePasswordVisibility('admin-password-input', 'admin-eye-icon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer" title="Mostrar u ocultar contraseña">
+              <i id="admin-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p id="admin-login-error" class="hidden text-xs font-bold text-red-600 mt-1.5 flex items-center gap-1">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> Contraseña incorrecta. Inténtalo nuevamente.
+          </p>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button type="button" onclick="closeAdminLoginModal()" class="flex-1 py-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-extrabold shadow flex items-center justify-center gap-2 cursor-pointer">
+            <i data-lucide="unlock" class="w-4 h-4"></i>
+            <span>Ingresar</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: CONFIGURAR CONTRASEÑAS DE SUPERVISOR Y JEFE                  -->
+  <!-- ===================================================================== -->
+  <div id="modal-change-admin-pass" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm flex items-center gap-2">
+          <i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i>
+          Configurar Claves de Acceso por Rol
+        </h3>
+        <button onclick="closeChangeAdminPassModal()" class="text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="submitChangeAdminPassword(event)" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Clave Actual de Jefe (Autorización) *</label>
+          <div class="relative">
+            <input type="password" id="pass-current-input" required class="w-full rounded-xl border border-slate-300 pl-3.5 pr-10 py-2.5 text-sm font-semibold focus:border-blue-600 focus:outline-none" />
+            <button type="button" onclick="togglePasswordVisibility('pass-current-input', 'eye-curr')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+              <i id="eye-curr" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100">
+          <label class="block text-xs font-bold uppercase text-blue-700 mb-1">Nueva Clave para Supervisores (Solo Dashboard)</label>
+          <div class="relative">
+            <input type="password" id="pass-supervisor-input" required minlength="4" placeholder="••••••••" class="w-full rounded-xl border border-blue-200 bg-blue-50/30 pl-3.5 pr-10 py-2.5 text-sm font-bold text-slate-900 focus:border-blue-600 focus:outline-none" />
+            <button type="button" onclick="togglePasswordVisibility('pass-supervisor-input', 'eye-sup')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+              <i id="eye-sup" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-amber-700 mb-1">Nueva Clave para Jefes / Ingeniería (Dashboard + Editor)</label>
+          <div class="relative">
+            <input type="password" id="pass-chief-input" required minlength="4" placeholder="••••••••" class="w-full rounded-xl border border-amber-200 bg-amber-50/30 pl-3.5 pr-10 py-2.5 text-sm font-bold text-slate-900 focus:border-amber-500 focus:outline-none" />
+            <button type="button" onclick="togglePasswordVisibility('pass-chief-input', 'eye-chief')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+              <i id="eye-chief" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <p id="change-pass-error" class="hidden text-xs font-bold text-red-600"></p>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeChangeAdminPassModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">Guardar Claves</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 6: CONEXIÓN A BASE DE DATOS COMPARTIDA (FIREBASE FIRESTORE)     -->
+  <!-- ===================================================================== -->
+  <div id="modal-firebase-config" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="database" class="w-5 h-5 text-[#039AE5]"></i>
+          <div>
+            <h3 class="font-extrabold text-sm sm:text-base">Base de Datos Compartida en Tiempo Real</h3>
+            <p class="text-[11px] text-slate-400">Conecta todos los celulares y PCs de planta a un mismo Dashboard</p>
+          </div>
+        </div>
+        <button onclick="document.getElementById('modal-firebase-config').classList.add('hidden')" class="text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4 text-xs text-slate-600">
+        <div class="rounded-xl bg-sky-50 border border-sky-200 p-3.5 space-y-1 text-slate-700">
+          <p class="font-extrabold text-sky-900">¿Por qué solo ves los registros de este dispositivo?</p>
+          <p>En <strong>Modo Local</strong>, cada teléfono guarda sus datos en su propia memoria. Al conectar Firebase Firestore (gratuito), cualquier diagnóstico hecho en planta aparece al instante en tu Dashboard.</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block font-bold uppercase text-slate-700">Pega aquí la configuración JSON de Firebase (firebaseConfig):</label>
+          <textarea id="firebase-config-textarea" rows="5" placeholder='{"apiKey":"AIza...","authDomain":"tu-proyecto.firebaseapp.com","projectId":"tu-proyecto","storageBucket":"...","messagingSenderId":"...","appId":"..."}' class="w-full rounded-xl border border-slate-300 p-3 font-mono-code text-xs text-slate-900 focus:border-[#039AE5] focus:outline-none"></textarea>
+          <p class="text-[11px] text-slate-400">Obtén este bloque en Firebase Console &rarr; Configuración del proyecto &rarr; Tus apps (Web).</p>
+        </div>
+
+        <div class="flex flex-wrap justify-between gap-2 pt-2">
+          <button type="button" onclick="clearCustomFirebaseConfig()" class="px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold cursor-pointer">Usar Modo Local</button>
+          <div class="flex gap-2">
+            <button type="button" onclick="document.getElementById('modal-firebase-config').classList.add('hidden')" class="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700 cursor-pointer">Cerrar</button>
+            <button type="button" onclick="saveCustomFirebaseConfig()" class="px-5 py-2.5 rounded-xl bg-[#039AE5] hover:bg-sky-600 text-white font-extrabold cursor-pointer">Guardar y Conectar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SCRIPTS DE LÓGICA, DATOS MANTA.CSV, EDITOR Y BASE DE DATOS            -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, collection, addDoc, onSnapshot, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. DATOS PRECARGADOS DESDE MANTA.CSV (7 EQUIPOS DE LA MÁQUINA DE MANTA)
+    // =========================================================================
+    const MANTA_RAW_EQUIPOS = [
+      {"id":"eq_2","name":"Alimentadora","startId":3,"nodes":[[3,"T","Fallo de máquina en alimentador",[[4,""]]],[4,"D","¿Aparece la alarma Chapa doble en la pantalla HMI?",[[5,"Sí"],[19,"No"]]],[5,"D","¿Esta encendido el Led Rojo del módulo de detector?",[[6,"Sí"],[16,"No"]]],[6,"P","Bajar la puerta de seguridad y retirar la doble lámina atascada fuera de máquina",[[9,""]]],[7,"P","Presiona el botón (A) para eliminar alarma",[[8,""]]],[8,"P","Presiona botón (B) para encender el robot alimentador",[[10,""]]],[9,"P","Subir la guarda de seguridad",[[7,""]]],[10,"P","Presionar el botón C para encender el motor principal",[[11,""]]],[11,"P","Presionar el botón D para activar el sistema de golpe o troquelado",[[12,""]]],[12,"P","En la pantalla HMI, presionar la tecla F2  y presiona botón verde (Prueba por golpe)",[[13,""]]],[13,"D","¿Funciona correctamente el trabajo por golpe?",[[14,"Sí"],[15,"No"]]],[14,"P","Presionar el botón D + botón verde de marcha",[[20,""]]],[15,"P","Solicitar ayuda al mecanico",[[20,""]]],[16,"P","Bajar guarda de seguridad y colocar 2 láminas entre los rodillos alimentadores",[[17,""]]],[17,"P","Gira la perilla de sensor hasta encender la luz LED roja",[[18,""]]],[18,"P","Retira 2 láminas y pasar 1 láminas: para comprobar que encienda luz LED Verde",[[9,""]]],[19,"D","¿El alimentador arrastra varias láminas al mismo tiempo?",[[21,"Sí"],[33,"No"]]],[20,"T","fin",[]],[21,"D","¿Las láminas se pegan por falta de aire o mala flotación?",[[22,"Sí"],[23,"No"]]],[22,"P","Gira la perilla de caudal gradualmente",[[24,""]]],[23,"P","Aflojar pernos de retención con llave 5",[[27,""]]],[24,"P","Aflojar perno soporte con Allen 5",[[25,""]]],[25,"P","Orientar boquilla al borde de las láminas",[[26,""]]],[26,"P","Apretar perno con Allen 5 y regular cuadal hasta ver flotar 1 lámina",[[30,""]]],[27,"P","Mover imanes a la posición de mejor ajuste",[[28,""]]],[28,"P","Apretar pernos firmemente",[[29,""]]],[29,"P","Verificar topes empujadores",[[30,""]]],[30,"P","En la pantalla HMI presionar la Tecla F2 + Botón Verde",[[31,""]]],[31,"D","¿La separación y avance son correctos?",[[32,"Sí"],[37,"No"]]],[32,"P","Presionar Botón D + Botón Verde para marcha continua",[[38,""]]],[33,"D","¿Los cilindros o pistones de succión están desalineados entre si?",[[34,"Sí"],[39,"No"]]],[34,"P","Levantar perilla negra de cilindros",[[35,""]]],[35,"P","Desplazar manualmente hasta emparejar con los otros pistones",[[36,""]]],[36,"P","Bajar la perilla para fijar seguro",[[30,""]]],[37,"P","Solicitar ayuda al mecanico",[[38,""]]],[38,"T","fin",[]],[39,"D","¿Las láminas salen manchadas con suciedad o viruta cumulada?",[[40,"Sí"],[41,"No"]]],[40,"P","Poner máquina en mantenimiento, levantar mesa y colocar guarda de seguridad obligatoria",[[43,""]]],[41,"D","¿Hay perdida de vacío por desgaste en ventosa o nervios internos?",[[42,"Sí"]]],[42,"P","Identificar ventosa desgastada y aflojar tornillo de abrazadera con destornillador",[[48,""]]],[43,"P","Retirar guarda de motor y guarda trasera con la llave correspondiente",[[44,""]]],[44,"P","Aflojar pernos de soporte con llave Allen de 6 mm y desmontar rodillo",[[45,""]]],[45,"P","Cortar felpa usada, limpiar el eje y colocar felpa nueva de forma uniforme",[[46,""]]],[46,"P","Reensamblar rodillo con llave Allen 6, asegurar extremos con amarras plásticas y rearmar guardas",[[47,""]]],[47,"P","Retirar traba de seguridad, bajar mesa a posición operativa y energizar equipo",[[51,""]]],[48,"P","Deslizar ventosa dañada hacia abajo para retirarla del vástago",[[49,""]]],[49,"P","Colocar ventosa nueva asegurando que el nervio interno quede bien ajustado",[[50,""]]],[50,"P","Posicionar abrazadera y apretar tornillo firmemente sin deformar en exceso el cuello de la ventosa",[[51,""]]],[51,"P","En la pantalla HMI presionar la Tecla F2 + Botón Verde",[[52,""]]],[52,"D","¿La separación y avance son correctos?",[[53,"Sí"],[54,"No"]]],[53,"P","Presionar Botón D + Botón Verde para marcha continua",[[55,""]]],[54,"P","Solicitar ayuda al mecanico",[[55,""]]],[55,"T","fin",[]],[56,"D","¿Hay fuga de aire o vacío en mangueras neumáticas?",[[57,"Sí"]]],[57,"P","Localizar fuga y detener la maquina",[[81,""]]],[58,"P","Cortar tramo de manguera nueva a 90° de forma recta y limpia",[[59,""]]],[59,"P","Empujar manguera en el racor hasta el tope y tirar suavemente para probar retención",[[82,""]]],[60,"P","Limpiar guías de paso para eliminar virutas metálicas",[[82,""]]],[61,"D","¿La lámina sale rayada en el avance de corte Scroll?",[[62,"Sí"]]],[62,"P","Detener alimentación e inspeccionar la zona de la lámina rayada",[[63,""]]],[63,"P","Ajustar orientación e intensidad de sopladores laterales e inferiores para flotación uniforme",[[64,""]]],[64,"P","Ajustar / colocar alambre dorado de protección entre láminas; verificar que esté pulido y sin filos",[[60,""]]],[65,"P","Rociar abundante limpiador de contactos sobre el vástago y el cuerpo interno",[[70,""]]],[66,"D","¿Hay falla en electroválvulas o cilindros neumáticos",[[92,"Sí"],[73,"No"]]],[67,"P","Retirar la bobina de la electroválvula",[[68,""]]],[68,"P","Aflojar los 2 pernos de sujeción del cuerpo con llave Allen de 4",[[69,""]]],[69,"P","Desmontar y extraer el vástago interno con llave Allen de 3",[[65,""]]],[70,"P","Inspeccionar y reemplazar O-rings dañados si aplica",[[71,""]]],[71,"P","Reensamblar vástago (Allen 3), cuerpo (Allen 4) y colocar la bobina",[[87,""]]],[72,"P","Rellenar con Aceite Hidráulico ISO VG 32 hasta la marca superior (Límite Máximo) del visor",[[77,""]]],[73,"D","¿El bulto no eleva por bajo nivel de aceite hidráulico?",[[74,"Sí"],[94,"No"]]],[74,"P","Revisar la mirilla de nivel del depósito en la mesa elevadora",[[78,""]]],[75,"P","Limpiar la zona circundante y desenroscar el tapón del depósito",[[76,""]]],[76,"P","Colocar un embudo limpio en la boca del depósito",[[72,""]]],[77,"P","Ajustar el tapón de llenado firmemente",[[80,""]]],[78,"D","¿El nivel de acite esta dentro del limite?",[[79,"Sí"],[75,"No"]]],[79,"P","Solicitar ayuda al mecanico",[[80,""]]],[80,"T","fin",[]],[81,"P","Presionar anillo negro del racor y retirar manguera dañada",[[58,""]]],[82,"P","Enciende la maquina presionar la Tecla F2 + Botón Verde",[[104,""]]],[83,"T","fin",[]],[84,"D","¿Se logró solucionar el problema?",[[85,"Sí"],[86,"No"]]],[85,"P","Presionar Botón D + Botón Verde para marcha continua",[[83,""]]],[86,"P","Solicitar ayuda al mecanico",[[83,""]]],[87,"P","Enciende la maquina presionar la Tecla F2 + Botón Verde",[[89,""]]],[88,"T","fin",[]],[89,"D","¿Se logró solucionar el problema?",[[90,"Sí"],[91,"No"]]],[90,"P","Presionar Botón D + Botón Verde para marcha continua",[[88,""]]],[91,"P","Solicitar ayuda al mecanico",[[88,""]]],[92,"P","Detener alimentación",[[67,""]]],[93,"P","Rellenar con Aceite Hidráulico ISO VG 32 hasta la marca superior (Límite Máximo) del visor",[[98,""]]],[94,"D","¿El bulto no eleva por bajo nivel de aceite hidráulico?",[[95,"Sí"],[102,"No"]]],[95,"P","Revisar la mirilla de nivel del depósito en la mesa elevadora",[[99,""]]],[96,"P","Limpiar la zona circundante y desenroscar el tapón del depósito",[[97,""]]],[97,"P","Colocar un embudo limpio en la boca del depósito",[[93,""]]],[98,"P","Ajustar el tapón de llenado firmemente",[[101,""]]],[99,"D","¿El nivel de acite esta dentro del limite?",[[100,"Sí"],[96,"No"]]],[100,"P","Solicitar ayuda al mecanico",[[101,""]]],[101,"T","fin",[]],[102,"P","Solicitar ayuda al mecanico",[[103,""]]],[103,"T","fin",[]],[104,"P","Envíe lámina de prueba",[[84,""]]]]},
+      {"id":"eq_218","name":"Mesa de cuadre","startId":219,"nodes":[[219,"T","Fallo de máquina en mesa de cuadre",[[220,""]]],[220,"D","¿Las láminas no se cuadran por cambio de dimensión o formato?",[[221,"Sí"],[225,"No"]]],[221,"P","Detener máquina y colocar un esqueleto de lámina de prueba sobre la mesa de cuadre",[[222,""]]],[222,"P","Aflojar perno de seguro del centrador con llave Allen 5",[[223,""]]],[223,"P","Desplazar centrador manualmente (izquierda/derecha) hasta alinear con el esqueleto",[[224,""]]],[224,"P","Apretar firmemente el perno de seguro con la llave Allen 5",[[230,""]]],[225,"D","¿El cuadrador no detecta o falla la sensibilidad de lectura?",[[233,"Sí"],[235,"No"]]],[226,"P","seleccionar la galga de calibración según la sensibilidad requerida (0.1 mm, 0.2 mm o 0.3 mm)",[[227,""]]],[227,"P","Insertar la galga seleccionada en el punto de lectura del centrador ejerciendo ligera presión contra el sensor",[[228,""]]],[228,"P","En el amplificador Keyence FS-V31CP, presionar el botón SET hasta grabar el umbral (pantalla indica 0)",[[254,""]]],[229,"D","¿El cuadre de la lámina de prueba es correcto?",[[231,"Sí"],[234,"No"]]],[230,"P","Enciende la máquina y envia lamina de prueba",[[229,""]]],[231,"P","Envia producción continua",[[232,""]]],[232,"T","Fin",[]],[233,"P","Detener la máquina",[[226,""]]],[234,"P","Solicitar ayuda al mecánico",[[232,""]]],[235,"D","¿El sensor de centrador genera falsas lecturas o el foco/LED queda encendido de forma permanente?",[[236,"Sí"],[244,"No"]]],[236,"P","Detener máquina",[[237,""]]],[237,"P","Tomar un paño limpio de microfibra humedecido con alcohol isopropílico o limpiador de contactos",[[238,""]]],[238,"P","Limpiar suavemente la superficie del lente y cabezal de la fibra óptica para eliminar grasa o polvo",[[243,""]]],[239,"D","¿El sensor volvió a detectar correctamente?",[[314,"Sí"],[240,"No"]]],[240,"P","Liberar la palanca de seguro del amplificador digital  y retirar los cables de fibra óptica",[[241,""]]],[241,"P","Con el cortador de fibra, realizar un corte a 90° en las puntas deterioradas para recuperar la transmitancia de luz",[[242,""]]],[242,"P","Reinsertar los cables en el amplificador hasta sentir el tope interno y asegurar la palanca de fijación",[[246,""]]],[243,"P","Comprobar pantalla del amplificador Keyence y verificar si el foco/LED vuelve a estado normal",[[239,""]]],[244,"D","¿Existe mala alineación de láminas por exceso/falta de petrolato o respuesta errática del alineador?",[[249,"No"],[260,"Sí"]]],[245,"D","¿El sensor detecta bien y el cuadre es correcto?",[[247,"Sí"],[248,"No"]]],[246,"P","Envía lámina de prueba",[[245,""]]],[247,"P","Envía producción continua",[[284,""]]],[248,"P","Solicitar ayuda al mecánico",[[284,""]]],[249,"D","¿La lámina colisiona o se traba contra el centrador al ingresar a la mesa de cuadre?",[[250,"Sí"],[285,"No"]]],[250,"P","Detener el alimentador y verificar la alineación del paquete/bulto de hojalata",[[251,""]]],[251,"P","Aflojar las guías de la pared lateral del bulto y posicionarlas para que el paquete quede guiado y perfectamente paralelo a la entrada",[[252,""]]],[252,"P","Inspeccionar las ventosas de succión; reemplazar si están rotas, deformadas o con el nervio gastado",[[276,""]]],[253,"N","(A menor espesor de galga, mayor sensibilidad de detección)",[]],[254,"P","Retirar la galga y verificar que la lectura en el display cambie de valor confirmando el grabado",[[255,""]]],[255,"P","Enciende la máquina y envia lamina de prueba",[[256,""]]],[256,"D","¿El cuadrador responde y el cuadre es correcto?",[[257,"Sí"],[258,"No"]]],[257,"P","Envia producción continua",[[259,""]]],[258,"P","Solicitar ayuda al mecánico",[[259,""]]],[259,"T","Fin",[]],[260,"P","En el panel de control Alfons Haar, navegar con las flechas al menú principal",[[261,""]]],[261,"P","Presionar la tecla F5 (REVESTIMIENTO / TAFELBESCHICHTUNG)",[[262,""]]],[262,"P","Ajustar frecuencia: Programar cada cuántas láminas aplica la dosis",[[263,""]]],[263,"P","Envía lámina de prueba",[[264,""]]],[264,"D","¿El paso y alineación son correctos?",[[266,"Sí"],[265,"No"]]],[265,"P","Detener máquina y desmontar la electroválvula del cilindro alineador con lave Allen de 4",[[267,""]]],[266,"P","Envía producción continua",[[273,""]]],[267,"P","Desmontar el vástago interno utilizando la llave Allen de 3",[[268,""]]],[268,"P","Aplicar abundante limpiador de contactos sobre el vástago y el cuerpo interno para remover humedad/aceite acumulado",[[269,""]]],[269,"P","Reensamblar el vástago (Allen 3), montar la válvula (Allen 4) y conectar la bobina",[[270,""]]],[270,"P","Envía lámina de prueba",[[271,""]]],[271,"D","¿El paso y alineación son correctas?",[[274,"Sí"],[272,"No"]]],[272,"P","Solicitar ayuda al mecánico",[[275,""]]],[273,"T","fin",[]],[274,"P","Envía producción continua",[[275,""]]],[275,"T","fin",[]],[276,"P","Verificar los 3 cilindros alimentadores: asegurar que estén nivelados a la misma altura y avancen con la misma fuerza",[[277,""]]],[277,"P","Verificar que los rodillos de lubricación ejerzan una presión uniforme sin frenar la lámina de un solo lado",[[278,""]]],[278,"P","Aflojar el seguro del centrador con llave Allen de 5, reorientar el tope al paso correcto del material y apretar firmemente",[[279,""]]],[279,"P","Envía lámina de prueba",[[280,""]]],[280,"D","¿La lámina ingresa suavemente y sin colisionar?",[[282,"Sí"],[281,"No"]]],[281,"P","Solicitar ayuda al mecánico",[[283,""]]],[282,"P","Envía producción continua",[[283,""]]],[283,"T","fin",[]],[284,"T","fin",[]],[285,"D","¿La pinza de carga no avanza por desgaste o rotura del perno de sujeción?",[[286,"Sí"],[294,"No"]]],[286,"P","Detener máquina, purgar presión neumática del circuito(cerrando la llave de paso local)",[[313,""]]],[287,"P","Inspeccionar el alojamiento de la pinza, limpiar residuos mecánicos y colocar el perno nuevo de repuesto",[[288,""]]],[288,"P","Ajustar el perno con llave Allen de 3 y restablecer presión de aire",[[289,""]]],[289,"P","Envía lámina de prueba",[[290,""]]],[290,"D","¿El avance de la pinza y el agarre son correctos?",[[292,"Sí"]]],[291,"P","Solicitar ayuda al mecánico",[[293,""]]],[292,"P","Envía producción continua",[[293,""]]],[293,"T","fin",[]],[294,"D","¿El tope superior sintético/amortiguador de la pinza está partido o deteriorado?",[[295,"Sí"],[303,"No"]]],[295,"P","Detener máquina y con un destornillador de estrella retirar los 2 tornillos de sujeción",[[296,""]]],[296,"P","Retirar la pieza partida, limpiar la superficie de apoyo y posicionar el tope superior nuevo",[[297,""]]],[297,"P","Apretar firmemente los 2 tornillos con el destornillador de estrella sin deformar el tope",[[298,""]]],[298,"P","Envía lámina de prueba",[[299,""]]],[299,"D","¿La pinza realiza el tope y el paso correctamente?",[[300,"No"],[301,"Sí"]]],[300,"P","Solicitar ayuda al mecánico",[[302,""]]],[301,"P","Envía producción continua",[[302,""]]],[302,"T","fin",[]],[303,"D","¿Hay fuga de aire o manguera rota en el sensor de presencia/lámina agarrada?",[[304,"Sí"],[310,"No"]]],[304,"P","Detener la máquina y localizar la fuga de aire en el circuito neumático de la pinza",[[305,""]]],[305,"P","Presionar el anillo del racor y extraer la manguera dañada",[[306,""]]],[306,"P","Cortar un tramo de manguera nueva a 90° de forma recta y limpia",[[307,""]]],[307,"P","Empujar la manguera en el racor hasta el tope interno y tirar suavemente para verificar la retención",[[308,""]]],[308,"P","Envía lámina de prueba",[[309,""]]],[309,"D","¿Se eliminó la fuga y el sensor detecta correctamente la lámina?",[[311,"Sí"],[310,"No"]]],[310,"P","Solicitar ayuda al mecánico",[[312,""]]],[311,"P","Envía producción continua",[[312,""]]],[312,"T","fin",[]],[313,"P","Aflojar prisioneros de sujeción y extraer perno con Llave Allen 3",[[287,""]]],[314,"P","Enciende la máquina y envía lámina de prueba",[[245,""]]]]},
+      {"id":"eq_419","name":"Prensa Cooper","startId":420,"nodes":[[420,"T","Fallo de prensa cooper",[[421,""]]],[421,"D","¿El envase se golpea, sale desalineado o no es expulsado correctamente?",[[422,"Sí"],[437,"No"]]],[422,"P","Detener máquina y desconectar mangueras de sopladores",[[423,""]]],[423,"P","Activar manualmente electroválvula (punta roma, sin filo",[[424,""]]],[424,"D","¿El flujo de aire en la válvula es correcto?",[[429,"Sí"],[425,"No"]]],[425,"P","Desmontar válvula (Allen 4)",[[426,""]]],[426,"P","Extraer vástago (Allen 3)",[[427,""]]],[427,"P","Limpiar con limpiador de contacto",[[428,""]]],[428,"P","Reensamblar válvula",[[432,""]]],[429,"P","Revisar mangueras; si hay fuga, cortar tramo nuevo a 90° y reemplazar",[[430,""]]],[430,"P","Destapar boquillas obstruidas o cambiar si están deformadas",[[431,""]]],[431,"P","Alinear disparadores con respecto a la herramienta",[[432,""]]],[432,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[433,""]]],[433,"D","¿Se solucionó la falla y opera correctamente?",[[434,"Sí"],[435,"No"]]],[434,"P","Iniciar marcha de producción continua",[[436,""]]],[435,"P","Solicitar ayuda al mecánico",[[436,""]]],[436,"T","fin",[]],[437,"M","¿Hay caída de copa, arrugas o rebaba?",[[438,"Sí"],[449,""]]],[438,"D","¿Falla presión de aire o flujo de expulsión?",[[439,""],[442,"No"]]],[439,"P","Regular en tablero: Herramientas 6-7bar y Almohadas 12 bar. Alinear boquillas y revisar/cambiar electroválvula.",[[440,""]]],[440,"P","Cerrar guarda,encender y probar",[[446,""]]],[441,"T","fin",[]],[442,"M","¿Falla el sensor de salida de copa?",[[443,"No"],[444,"Sí"]]],[443,"M","¿Hay rebaba, pelusa o picadura en copa/ esqueleto",[[445,"Sí"],[448,"No"]]],[444,"P","Revisar cable, Líneas 90/100: Limpiar espejo y centrar con llave Allen de 3 mm. Línea 110:Calibrar sensor inductivo",[[440,""]]],[445,"P","Rebaba: Centrar herramienta con barra aluminio.\nPelusa/picadura:Purgar aire, soltar 6 pernos y cambiar sellos de rascador/punzón o extraer prensa chapa",[[440,""]]],[446,"D","¿Se solucionó la falla y opera correctamente?",[[447,"Sí"],[448,"No"]]],[447,"P","Iniciar marcha de producción continua",[[441,""]]],[448,"P","Solicitar ayuda al mecánico",[[441,""]]],[449,"D","¿Los canales están mal calibrados (copas descentradas o trabadas)?",[[450,"Sí"],[457,"No"]]],[450,"P","Detener la alimentación de la prensa y colocar un envase de muestra en el canal",[[451,""]]],[451,"P","Aflojar las manijas negras de regulación del canal",[[452,""]]],[452,"P","Mover, centrar y regular la altura de las guías según el diámetro y altura del envase (dejar 1-2 mm de holgura)",[[482,""]]],[453,"D","¿Se solucionó la falla y opera correctamente?",[[454,"Sí"],[455,"No"]]],[454,"P","Iniciar marcha de producción continua",[[456,""]]],[455,"P","Solicitar ayuda al mecánico",[[456,""]]],[456,"T","fin",[]],[457,"D","¿Las copas se atascan o pasan muy rápido en el freno de copa?",[[458,"Sí"],[465,"No"]]],[458,"P","Detener la máquina y verificar el paso de una copa de muestra bajo el freno",[[459,""]]],[459,"P","Aflojar tornillo de ajuste con llave Allen de 5 mm y regular la altura del freno según la altura del envase",[[460,""]]],[460,"P","Inspeccionar la felpa del freno; si está desgastada o lisa, retirarla y colocar felpa nueva",[[461,""]]],[461,"D","¿Se solucionó la falla y opera correctamente?",[[462,"Sí"],[463,"No"]]],[462,"P","Iniciar marcha de producción continua",[[464,""]]],[463,"P","Solicitar ayuda al mecánico",[[464,""]]],[464,"T","fin",[]],[465,"D","¿Falla el sensor de canal o el espejo está sucio/desalineado?",[[466,"Sí"],[473,"No"]]],[466,"P","Detener máquina y limpiar lente del sensor y espejo reflector con paño suave y alcohol",[[467,""]]],[467,"P","Aflojar pernos de soporte con llave de 10 mm, alinear el espejo con el sensor y verificar altura",[[468,""]]],[468,"P","Apretar pernos con llave de 10 mm (si el sensor está dañado, reemplazarlo)",[[486,""]]],[469,"D","¿Se solucionó la falla y opera correctamente?",[[470,"Sí"],[471,"No"]]],[470,"P","Iniciar marcha de producción continua",[[472,""]]],[471,"P","Solicitar ayuda al mecánico",[[472,""]]],[472,"T","fin",[]],[473,"D","¿La puerta del canal está obstruida, mal asentada o descalibrada?",[[474,"Sí"],[487,"No"]]],[474,"P","Detener máquina, retirar envases atrapados y verificar estado de bisagras y cierre de la puerta",[[475,""]]],[475,"P","Aflojar pernos de regulación con llave de 13 mm y subir o bajar la puerta según la altura del envase",[[476,""]]],[476,"P","Apretar firmemente los pernos con llave de 13 mm y asegurar el cierre.",[[477,""]]],[477,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[478,""]]],[478,"D","¿Se solucionó la falla y opera correctamente?",[[479,"Sí"],[480,"No"]]],[479,"P","Iniciar marcha de producción continua",[[481,""]]],[480,"P","Solicitar ayuda al mecánico",[[481,""]]],[481,"T","fin",[]],[482,"R","Apretar firmemente las manijas negras de fijación",[[483,""]]],[483,"R","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[453,""]]],[484,"R","Ajustar firmemente el freno con llave Allen de 5 mm",[[485,""]]],[485,"R","Cerrar guarda, encender máquina y realizar prueba de funcionamiento.",[[461,""]]],[486,"R","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[469,""]]],[487,"D","¿Falla la sujeción de copas (pines no actúan o aplastan el envase)?",[[488,"Sí"],[496,"No"]]],[488,"P","Detener máquina, purgar presión de aire y desmontar la base del canal retirando los pernos con llaves Allen",[[489,""]]],[489,"P","Extraer la base del canal y desconectar las mangueras del actuador de los pines",[[490,""]]],[490,"P","Inspeccionar mangueras; si tienen fuga o daño, cortar tramo nuevo a 90° y reemplazar",[[491,""]]],[491,"P","Verificar actuador y electroválvula",[[492,""]]],[492,"P","Conectar mangueras, montar nuevamente la base del canal con llaves Allen",[[493,""]]],[493,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[494,""]]],[494,"D","¿Se solucionó la falla y opera correctamente?",[[495,"Sí"],[496,"No"]]],[495,"P","Iniciar marcha de producción continua",[[497,""]]],[496,"P","Solicitar ayuda al mecánico",[[497,""]]],[497,"T","fin",[]]]},
+      {"id":"eq_587","name":"Prensa Redraw","startId":588,"nodes":[[588,"T","Fallo de prensa redraw",[[589,""]]],[589,"D","¿El envase sale con sobremedida en un costado o pestaña levantada?",[[590,"Sí"],[598,"No"]]],[590,"P","Detener máquina, despresurizar y abrir guarda del troquel",[[591,""]]],[591,"P","Inspeccionar radio de campana (verificar si está rayado) y posición del anillo espaciador",[[592,""]]],[592,"P","Extraer manualmente el anillo espaciador pequeño/desplazado y colocar uno nuevo",[[593,""]]],[593,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[594,""]]],[594,"D","¿Se solucionó la falla y opera correctamente?",[[595,"Sí"],[596,"No"]]],[595,"P","Iniciar marcha de producción continua",[[597,""]]],[596,"P","Solicitar ayuda al mecánico",[[597,""]]],[597,"T","fin",[]],[598,"D","¿Hay rayaduras, suciedad, arrugas excesivas o aplastamiento de copa?",[[599,"Sí"],[610,"No"]]],[599,"P","Detener máquina, purgar presión de aire de almohadas",[[600,""]]],[600,"P","Desmontar anillos de soporte y de reembutición",[[601,""]]],[601,"P","Limpiar con solvente el formador, el anillo de reembutición y el anillo de soporte de copa",[[602,""]]],[602,"P","Extraer manualmente los pines de soporte de copa y reemplazar sus O-rings y bocines desgastados",[[603,""]]],[603,"P","Verificar que la superficie del anillo de reembutición no esté rayada",[[604,""]]],[604,"P","Revisar que los sellos de la almohada sufridera mantengan presión sin fuga",[[605,""]]],[605,"P","Reensamblar herramientas, cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[606,""]]],[606,"D","¿Se solucionó la falla y opera correctamente?",[[607,"Sí"],[608,"No"]]],[607,"P","Iniciar marcha de producción continua",[[609,""]]],[608,"P","Solicitar ayuda al mecánico",[[609,""]]],[609,"T","fin",[]],[610,"D","¿El recortador no corta bien o sube el anillo deformando la pestaña del envase?",[[611,"Sí"],[615,"No"]]],[611,"P","Detener máquina y revisar si los partidores de anillo están picados o en mal estado",[[612,""]]],[612,"P","Bajar la cuchilla, centrar el recortador y dar la altura correcta a los pines",[[613,""]]],[613,"P","Comprobar apriete del inserto de la cuchilla  verificando la tensión de los anillos resorte",[[614,""]]],[614,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[616,""]]],[615,"D","¿Hay rebaba, estampado fuera de medida o el envase no levanta en el bloque?",[[620,"Sí"],[628,"No"]]],[616,"D","¿Se solucionó la falla y opera correctamente?",[[617,"Sí"],[618,"No"]]],[617,"P","Iniciar marcha de producción continua",[[619,""]]],[618,"P","Solicitar ayuda al mecánico",[[619,""]]],[619,"T","fin",[]],[620,"P","Detener máquina y retirar la estampa para verificar que no esté obstruida la salida de aire del bloque",[[621,""]]],[621,"P","Seleccionar y colocar las lainas / suples adecuados según la altura del envase en producción",[[622,""]]],[622,"P","Colocar laina de ajuste alrededor del bloque para sellar fugas y evitar rebaba; reinstalar la estampa centrada con la salida de aire",[[623,""]]],[623,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[624,""]]],[624,"D","¿Se solucionó la falla y opera correctamente?",[[625,"Sí"],[626,"No"]]],[625,"P","Iniciar marcha de producción continua",[[627,""]]],[626,"P","Solicitar ayuda al mecánico",[[627,""]]],[627,"T","fin",[]],[628,"D","¿El envase cae, se aplasta o el expulsor baja desequilibrado?",[[629,"Sí"],[638,"No"]]],[629,"P","Detener máquina, purgar aire y extraer manualmente el expulsor",[[630,""]]],[630,"P","Inspeccionar y reemplazar el sello interior y los sellos de la camisa del expulsor; lubricar los sellos antes de montar",[[631,""]]],[631,"P","Revisar el caucho base donde reposa el expulsor: si está desgastado o mal asentado, colocar un caucho nuevo bien posicionado",[[632,""]]],[632,"P","Instalar el expulsor nuevo y ajustar con llave Allen de 2 mm hasta centrar exactamente la salida de aire con la estampa",[[633,""]]],[633,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[634,""]]],[634,"D","¿Se solucionó la falla y opera correctamente?",[[635,"Sí"],[636,"No"]]],[635,"P","Iniciar marcha de producción continua",[[637,""]]],[636,"P","Solicitar ayuda al mecánico",[[637,""]]],[637,"T","fin",[]],[638,"D","¿El envase sale desviado, cae o no ingresa bien al canal?",[[639,"Sí"],[648,"No"]]],[639,"P","Detener máquina; retirar virutas acumuladas en la boquilla o cambiar boquilla",[[640,""]]],[640,"P","Reemplazar O-rings gastados del soplador y verificar que no haya fugas en mangueras",[[641,""]]],[641,"P","Regular altura y ángulo de soplado según el envase usando llave de 5 mm y suple de ajuste",[[642,""]]],[642,"P","Verificar tiempos de soplado en panel",[[643,""]]],[643,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[644,""]]],[644,"D","¿Se solucionó la falla y opera correctamente?",[[645,"Sí"],[646,"No"]]],[645,"P","Iniciar marcha de producción continua",[[647,""]]],[646,"P","Solicitar ayuda al mecánico",[[647,""]]],[647,"T","fin",[]],[648,"D","¿El robot de avance o los prensores aplastan o deforman el envase?",[[649,"Sí"],[658,"No"]]],[649,"P","Detener máquina; aflojar pernos de los prensores y calibrar su apertura según el envase",[[650,""]]],[650,"P","Revisar sensores internos de cada prensor: verificar que ningún cable esté picado y que el sensor no sobresalga más que los dedos",[[651,""]]],[651,"P","Revisar mangueras de aire de los prensores; limpiar obstrucciones internas o cambiar mangueras con fuga",[[652,""]]],[652,"P","Para cambiar rodamientos de aplastamiento: soltar 3 pernos desmontar eje, retirar con extractor y montar rodamiento nuevo",[[653,""]]],[653,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[654,""]]],[654,"D","¿Se solucionó la falla y opera correctamente?",[[655,"Sí"],[656,"No"]]],[655,"P","Iniciar marcha de producción continua",[[657,""]]],[656,"P","Solicitar ayuda al mecánico",[[657,""]]],[657,"T","fin",[]],[658,"D","¿Se caen los envases por falta de vacío o la máquina no arranca por falla de presión?",[[659,"Sí"],[667,"No"]]],[659,"P","Detener máquina; inspeccionar mangueras dobladas o fisuradas de vacío",[[660,""]]],[660,"P","Ajustar o reemplazar racores con fuga entre uniones de mangueras y verificar O-rings de manómetros",[[661,""]]],[661,"P","Regular la presión de trabajo y calibrar el presostato hasta que el panel detecte la presión adecuada para habilitar arranque",[[662,""]]],[662,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[663,""]]],[663,"D","¿Se solucionó la falla y opera correctamente?",[[664,"Sí"],[665,"No"]]],[664,"P","Iniciar marcha de producción continua",[[666,""]]],[665,"P","Solicitar ayuda al mecánico",[[666,""]]],[666,"T","fin",[]],[667,"D","¿Los envases chocan al salir o la prensa se detiene por sensores de canal?",[[668,"Sí"],[676,"No"]]],[668,"P","Detener máquina; limpiar espejos de salida obstruidos",[[669,""]]],[669,"P","Revisar que los cables de sensores no estén picados por virutas",[[670,""]]],[670,"P","Regular la apertura de los canales de salida según el diámetro del envase",[[671,""]]],[671,"P","Verificar flujo y limpieza del soplador de salida",[[672,""]]],[672,"P","Retirar obstrucciones",[[673,""]]],[673,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[674,""]]],[674,"D","¿Se solucionó la falla y opera correctamente?",[[675,"Sí"],[676,"No"]]],[675,"P","Iniciar marcha de producción continua",[[677,""]]],[676,"P","Solicitar ayuda al mecánico",[[677,""]]],[677,"T","fin",[]]]},
+      {"id":"eq_777","name":"Transporte","startId":778,"nodes":[[778,"T","Fallo de máquina en transporte",[[779,""]]],[779,"D","¿La banda transportadora está desgastada o rota?",[[782,"Sí"],[791,"No"]]],[780,"P","Cortar banda a longitud requerida",[[781,""]]],[781,"P","Biselar extremos en la máquina biseladora",[[785,""]]],[782,"D","¿La máquina se encuentra en mantenimiento?",[[784,"No"],[780,"Sí"]]],[783,"P","Colocar grapas metálicas temporales en el tramo dañado",[[789,""]]],[784,"P","Detener la máquina",[[783,""]]],[785,"P","Aplicar capas de adhesivo (airear 5 min aprox) y presionar en prensa vulcanizadora por 30 min aprox",[[789,""]]],[786,"D","¿El avance y transporte de envases es correcto?",[[787,"Sí"],[788,"No"]]],[787,"P","Envía producción continua",[[790,""]]],[788,"P","Solicitar ayuda al mecánico",[[790,""]]],[789,"P","Enciende la máquina envia envases de prueba",[[786,""]]],[790,"T","Fin",[]],[791,"D","¿Hay mala alineación o caída de envases por rodamiento de polea dañado?",[[792,"Sí"],[795,"No"]]],[792,"P","Detener máquina y aflojar la tensión de la banda",[[793,""]]],[793,"P","Extraer polea y desajustar pernos del rodamiento con llave Allen",[[794,""]]],[794,"P","Reemplazar rodamiento gastado por uno nuevo",[[799,""]]],[795,"D","¿El transporte se detiene por falla en sensores o espejos reflejantes?",[[796,"Sí"],[801,"No"]]],[796,"P","Detener máquina y limpiar espejos/lentes con alcohol isopropílico",[[818,""]]],[797,"P","Aflojar pernos del espejo",[[820,""]]],[798,"D","¿La falla persiste?",[[823,"Sí"],[824,"No"]]],[799,"P","Apretar pernos firmemente",[[800,""]]],[800,"P","Reinstalar polea y templar la banda",[[810,""]]],[801,"D","¿Las guías están mal reguladas provocando choques o caídas de latas?",[[802,"Sí"],[805,"No"]]],[802,"P","Detener la alimentación de envases",[[803,""]]],[803,"P","Colocar un envase de muestra del formato sobre la carrilera",[[804,""]]],[804,"P","Ajustar el ancho de las guías con la manivela y asegurar el freno de la manivela",[[827,""]]],[805,"D","¿Falla la transmisión por daño en banda dentada, piñón de cadena o rodamientos de eje?",[[806,"Sí"],[832,"No"]]],[806,"P","Detener máquina y abrir guarda de seguridad del sistema de transmisión",[[807,""]]],[807,"P","Aflojar tensor y reemplazar la banda dentada, piñón de cadena o rodamiento de apoyo utilizando llave Allen",[[808,""]]],[808,"P","Calibrar la tensión y cerrar la guarda de seguridad de transmisión",[[809,""]]],[809,"D","¿El avance y transporte de envases es correcto?",[[832,"No"]]],[810,"P","Enciende la máquina envia envases de prueba",[[811,""]]],[811,"D","¿El avance y transporte de envases es correcto?",[[812,"Sí"],[814,"No"]]],[812,"P","Envía producción continua",[[813,""]]],[813,"T","Fin",[]],[814,"P","Solicitar ayuda al mecánico",[[813,""]]],[815,"D","¿El avance y transporte de envases es correcto?",[[819,"Sí"],[797,"No"]]],[816,"T","Fin",[]],[817,"P","Enciende la máquina",[[818,""]]],[818,"P","Enciende la máquina envia envases de prueba",[[815,""]]],[819,"P","Envía producción continua",[[820,""]]],[820,"P","Reorientar espejos hasta que apunte directamente al sensor",[[821,""]]],[821,"P","Ajustar los pernos del espejo",[[822,""]]],[822,"P","Enciende la máquina envia envases de prueba",[[798,""]]],[823,"P","Envía producción continua",[[816,""]]],[824,"P","Solicitar ayuda al mecánico",[[816,""]]],[825,"D","¿La falla persiste?",[[828,"Sí"],[829,"No"]]],[826,"T","Fin",[]],[827,"P","Enciende la máquina envia envases de prueba",[[825,""]]],[828,"P","Envía producción continua",[[826,""]]],[829,"P","Solicitar ayuda al mecánico",[[826,""]]],[830,"T","Fin",[]],[831,"P","Envía producción continua",[[830,""]]],[832,"P","Solicitar ayuda al mecánico",[[830,""]]]]},
+      {"id":"eq_893","name":"Tester","startId":894,"nodes":[[894,"T","Fallo de tester",[[895,""]]],[895,"D","¿Se caen los envases por pérdida de vacío en los bolsillos?",[[896,"Sí"],[899,"No"]]],[896,"P","Detener el tester, activar parada de seguridad y despresurizar el circuito de vacío",[[897,""]]],[897,"P","Desmontar la carcasa del filtro de vacío y retirar el elemento filtrante obstruido por pelusa, grasa o aceite",[[898,""]]],[898,"P","Limpiar o instalar filtro de vacío nuevo (registrar para mantenimiento preventivo programado)",[[903,""]]],[899,"M","¿Los envases entran desfasados entre gusano y estrella o falla la transmisión?",[[900,""],[901,""]]],[900,"P","Verificar que la velocidad de la banda de alimentación esté igualada con la velocidad del tester",[[909,""]]],[901,"D","¿Se golpean los envases por estrellas (90/100), gusano o guías descalibradas?",[[902,"Sí"],[920,"No"]]],[902,"P","Detener la máquina y retirar los envases atascados en la entrada y salida",[[916,""]]],[903,"P","Inspeccionar las mangueras de vacío de los bolsillos; si están dobladas o dañadas por el uso, cortar tramo recto a 90° y reemplazar",[[904,""]]],[904,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[905,""]]],[905,"D","¿Se solucionó la falla y opera correctamente?",[[906,"Sí"],[907,"No"]]],[906,"P","Iniciar marcha de producción continua",[[908,""]]],[907,"P","Solicitar ayuda al mecánico",[[908,""]]],[908,"T","fin",[]],[909,"P","Detener máquina, bloquear energía y abrir las guardas de transmisión",[[910,""]]],[910,"P","Inspeccionar la banda dentada y la cadena de transmisión para detectar desgaste, estiramiento o pérdida de tiempo",[[911,""]]],[911,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento.",[[912,""]]],[912,"D","¿Se solucionó la falla y opera correctamente?",[[913,"Sí"],[914,"No"]]],[913,"P","Iniciar marcha de producción continua",[[915,""]]],[914,"P","Solicitar ayuda al mecánico",[[915,""]]],[915,"T","fin",[]],[916,"P","Verificar que estén montadas y calibradas las estrellas correspondientes al formato en producción",[[917,""]]],[917,"P","Aflojar los pernos de las guías de entrada y salida del tester, colocar un envase de muestra y regular la holgura lateral para evitar golpes",[[918,""]]],[918,"P","Verificar el paso entre el gusano de entrada y la estrella",[[919,""]]],[919,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[925,""]]],[920,"D","¿Se producen tranques o paradas por sensores mal posicionados?",[[921,"Sí"],[931,"No"]]],[921,"P","Detener la máquina y retirar cualquier envase detenido frente al sensor",[[922,""]]],[922,"P","Limpiar la cara activa del sensor con un paño suave",[[923,""]]],[923,"P","Aflojar el soporte del sensor movido reubicarlo en su posición de referencia  y apretar",[[924,""]]],[924,"P","Cerrar guarda, encender máquina y realizar prueba de funcionamiento",[[929,""]]],[925,"D","¿Se solucionó la falla y opera correctamente?",[[926,"Sí"],[927,"No"]]],[926,"P","Iniciar marcha de producción continua",[[928,""]]],[927,"P","Solicitar ayuda al mecánico",[[928,""]]],[928,"T","fin",[]],[929,"D","¿Se solucionó la falla y opera correctamente?",[[930,"Sí"],[931,"No"]]],[930,"P","Iniciar marcha de producción continua",[[932,""]]],[931,"P","Solicitar ayuda al mecánico",[[932,""]]],[932,"T","fin",[]]]},
+      {"id":"eq_976","name":"Paletizador","startId":977,"nodes":[[977,"T","Fallo de paletizador",[[978,""]]],[978,"D","¿Se caen los separadores por ventosas dañadas?",[[979,"Sí"],[987,"No"]]],[979,"P","Detener ciclo y activar bloqueo de seguridad",[[980,""]]],[980,"P","Retirar las ventosas actuales del cabezal",[[981,""]]],[981,"P","Colocar las ventosas  adecuadas",[[982,""]]],[982,"P","Salir de celda, resetear, encender y realizar prueba",[[983,""]]],[983,"D","¿Se solucionó la falla y opera correctamente?",[[984,"Sí"],[985,"No"]]],[984,"P","Iniciar marcha de producción continua",[[986,""]]],[985,"P","Solicitar ayuda al mecánico",[[986,""]]],[986,"T","fin",[]],[987,"D","¿Falla la toma de separadores porque el pallet de cartón está mal ubicado?",[[988,"Sí"],[995,"No"]]],[988,"P","Detener ciclo y activar bloqueo de celda",[[989,""]]],[989,"P","Alinear y posicionar correctamente el pallet de separadores de cartón en su guía",[[990,""]]],[990,"P","Salir de celda, resetear, encender y realizar prueba",[[991,""]]],[991,"D","¿Se solucionó la falla y opera correctamente?",[[992,"Sí"],[993,"No"]]],[992,"P","Iniciar marcha de producción continua",[[994,""]]],[993,"P","Solicitar ayuda al mecánico",[[994,""]]],[994,"T","fin",[]],[995,"D","¿Cae el cartón en la línea 110 por obstrucción en la bomba de vacío?",[[996,"Sí"],[999,"No"]]],[996,"P","Detener máquina y desenergizar la bomba de vacío",[[997,""]]],[997,"P","Limpiar el filtro y ductos de la bomba de vacío obstruidos por pelusa",[[998,""]]],[998,"P","Encender máquina y realizar prueba de succión",[[1000,""]]],[999,"D","¿Falla el sistema antihueco en la línea 110 por sensores en mal estado?",[[1004,"Sí"],[1011,"No"]]],[1000,"D","¿Se solucionó la falla y opera correctamente?",[[1001,"Sí"],[1002,"No"]]],[1001,"P","Iniciar marcha de producción continua",[[1003,""]]],[1002,"P","Solicitar ayuda al mecánico",[[1003,""]]],[1003,"T","fin",[]],[1004,"P","Detener máquina y bloquear seguridad",[[1005,""]]],[1005,"P","Limpiar, alinear o reemplazar el sensor dañado del sistema antihueco",[[1006,""]]],[1006,"P","Cerrar guarda, encender máquina y realizar prueba",[[1007,""]]],[1007,"D","¿Se solucionó la falla y opera correctamente?",[[1008,"Sí"],[1009,"No"]]],[1008,"P","Iniciar marcha de producción continua",[[1010,""]]],[1009,"P","Solicitar ayuda al mecánico",[[1010,""]]],[1010,"T","fin",[]],[1011,"D","¿Falla el centrado de envases en el robot paletizador de la línea 90?",[[1012,"Sí"],[1015,"No"]]],[1012,"P","Detener máquina y verificar estado de los pistones centradores",[[1013,""]]],[1013,"P","Solicitar ayuda al mecánico",[[1014,""]]],[1014,"T","fin",[]],[1015,"D","¿Las electroválvulas de las ventosas se quedan pegadas por presencia de agua?",[[1016,"Sí"],[1025,"No"]]],[1016,"P","Detener máquina, despresurizar y purgar trampa de agua",[[1017,""]]],[1017,"P","Desmontar la electroválvula de agarre afectada",[[1018,""]]],[1018,"P","Secar y limpiar internamente con aerosol limpiador de contactos",[[1019,""]]],[1019,"P","Reensamblar y montar nuevamente la electroválvula",[[1020,""]]],[1020,"P","Cerrar, encender máquina y realizar prueba",[[1021,""]]],[1021,"D","¿Se solucionó la falla y opera correctamente?",[[1022,"Sí"],[1023,"No"]]],[1022,"P","Iniciar marcha de producción continua",[[1024,""]]],[1023,"P","Solicitar ayuda al mecánico",[[1024,""]]],[1024,"T","fin",[]],[1025,"D","¿Hay fuga de aire por mangueras dañadas?",[[1026,"Sí"],[1054,"No"]]],[1026,"P","Detener máquina y despresurizar el circuito neumático",[[1027,""]]],[1027,"P","Desenroscar racor dañado y cortar tramo nuevo de manguera a 90°",[[1028,""]]],[1028,"P","Instalar  manguera nueva ajustando firmemente",[[1029,""]]],[1029,"P","Cerrar celda, encender máquina y realizar prueba",[[1030,""]]],[1030,"D","¿Se solucionó la falla y opera correctamente?",[[1031,"Sí"],[1032,"No"]]],[1031,"P","Iniciar marcha de producción continua",[[1033,""]]],[1032,"P","Solicitar ayuda al mecánico",[[1033,""]]],[1033,"T","fin",[]],[1034,"D","¿Se detiene la banda paletizadora por espejos caídos, desalineados o cables dañados?",[[1035,"Sí"],[1042,"No"]]],[1035,"P","Detener máquina",[[1036,""]]],[1036,"P","Colocar y alinear espejos o cambiar cable/sensor dañado",[[1037,""]]],[1037,"P","Encender máquina y realizar prueba de detección",[[1038,""]]],[1038,"D","¿Se solucionó la falla y opera correctamente?",[[1039,"Sí"],[1040,"No"]]],[1039,"P","Iniciar marcha de producción continua",[[1041,""]]],[1040,"P","Solicitar ayuda al mecánico",[[1041,""]]],[1041,"T","fin",[]],[1042,"D","¿Falla el movimiento de los brazos robot (Servomotores o piñones dañados por exceso de grasa)",[[1043,"Sí"],[1044,"No"]]],[1043,"P","Detener máquina, activar parada de emergencia y NO manipular servomotores",[[1044,""]]],[1044,"P","Solicitar ayuda al mecánico",[[1045,""]]],[1045,"T","fin",[]],[1046,"P","Detener máquina y despresurizar el circuito neumático",[[1047,""]]],[1047,"P","Retirar la manguera y racor dañado",[[1048,""]]],[1048,"P","Instalar racor nuevo ajustando firmemente y colocar manguera",[[1049,""]]],[1049,"P","Cerrar celda, encender máquina y realizar prueba",[[1050,""]]],[1050,"D","¿Se solucionó la falla y opera correctamente?",[[1051,"Sí"],[1052,"No"]]],[1051,"P","Iniciar marcha de producción continua",[[1053,""]]],[1052,"P","Solicitar ayuda al mecánico",[[1053,""]]],[1053,"T","fin",[]],[1054,"D","¿Hay fuga de aire por racores dañados?",[[1046,"Sí"],[1034,"No"]]]]}
+    ];
+
+    function computeBfsLayout(eqObj) {
+      const nodes = eqObj.nodes;
+      const startId = eqObj.startId;
+      const visited = new Set();
+      const levels = [];
+      let queue = [startId];
+      visited.add(startId);
+
+      while (queue.length > 0) {
+        levels.push([...queue]);
+        const nextQueue = [];
+        for (const id of queue) {
+          const n = nodes[id];
+          if (!n || !n.out) continue;
+          for (const edge of n.out) {
+            if (nodes[edge.to] && !visited.has(edge.to)) {
+              visited.add(edge.to);
+              nextQueue.push(edge.to);
+            }
+          }
+        }
+        queue = nextQueue;
+      }
+
+      Object.keys(nodes).map(Number).forEach(id => {
+        if (!visited.has(id)) {
+          levels.push([id]);
+          visited.add(id);
+        }
+      });
+
+      const colWidth = 285;
+      const rowHeight = 165;
+      levels.forEach((lvlIds, rIdx) => {
+        lvlIds.forEach((id, cIdx) => {
+          nodes[id].x = 60 + cIdx * colWidth;
+          nodes[id].y = 50 + rIdx * rowHeight;
+        });
+      });
+    }
+
+    function buildDefaultCatalog() {
+      const createLineEquipments = (lineSuffix) => {
+        return MANTA_RAW_EQUIPOS.map(raw => {
+          const nodesMap = {};
+          raw.nodes.forEach(([id, type, text, outArr]) => {
+            nodesMap[id] = {
+              id,
+              type,
+              text,
+              out: outArr.map(([to, label]) => ({ to, label })),
+              note: '',
+              image: '',
+              x: 100,
+              y: 100
+            };
+          });
+          const eqObj = {
+            id: `${raw.id}_${lineSuffix}`,
+            name: raw.name,
+            startId: raw.startId,
+            nodes: nodesMap
+          };
+          computeBfsLayout(eqObj);
+          return eqObj;
+        });
+      };
+
+      return {
+        plants: [
+          {
+            id: 'plant_manta',
+            name: 'Planta Manta',
+            machines: [
+              { id: 'mach_manta_90', name: 'Línea 90', equipments: createLineEquipments('90') },
+              { id: 'mach_manta_100', name: 'Línea 100', equipments: createLineEquipments('100') },
+              { id: 'mach_manta_110', name: 'Línea 110', equipments: createLineEquipments('110') }
+            ]
+          }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL DE LA APLICACIÓN & FIREBASE FIRESTORE
+    // =========================================================================
+    const DEFAULT_CHIEF_PASSWORD = 'Manta2026';
+    const DEFAULT_SUPERVISOR_PASSWORD = 'Super2026';
+
+    let appState = {
+      catalog: buildDefaultCatalog(),
+      logs: [],
+      chiefPassword: DEFAULT_CHIEF_PASSWORD,
+      supervisorPassword: DEFAULT_SUPERVISOR_PASSWORD,
+      accessRole: 'operator', // 'operator' | 'supervisor' | 'chief'
+      opPlantId: 'plant_manta',
+      opMachineId: 'mach_manta_90',
+      opEquipmentId: 'eq_2_90',
+      admPlantId: 'plant_manta',
+      admMachineId: 'mach_manta_90',
+      admEquipmentId: 'eq_2_90',
+      selectedNodeId: null,
+      canvasZoom: 1,
+      pendingEntityType: null
+    };
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'indusflow-manta-prod';
+    let chartInstances = { eq: null, time: null, outcome: null };
+
+    const DEFAULT_FIREBASE_CONFIG = JSON.stringify({
+      apiKey: "AIzaSyBx5gxcae85MZ9soQoov4CuhEBBn0fGx8Y",
+      authDomain: "indusflow-manta.firebaseapp.com",
+      projectId: "indusflow-manta",
+      storageBucket: "indusflow-manta.firebasestorage.app",
+      messagingSenderId: "593466322593",
+      appId: "1:593466322593:web:258e1eb58a2b6c2d190ae0"
+    });
+
+    async function initFirebase() {
+      const dot = document.getElementById('sync-dot');
+      const txt = document.getElementById('sync-text');
+      const localWarn = document.getElementById('dash-local-warning');
+      try {
+        const storedCustomFb = localStorage.getItem('indusflow_custom_firebase_cfg');
+        const rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+          ? __firebase_config
+          : (storedCustomFb || DEFAULT_FIREBASE_CONFIG);
+
+        if (!rawConfig) {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          txt.textContent = 'Modo Local Activo';
+          localWarn?.classList.remove('hidden');
+          loadLocalFallbackData();
+          return;
+        }
+        const firebaseConfig = JSON.parse(rawConfig);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            txt.textContent = 'Base de Datos Sincronizada';
+            localWarn?.classList.add('hidden');
+            setupFirestoreListeners();
+          }
+        });
+      } catch (err) {
+        console.warn('Usando almacenamiento local:', err);
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        txt.textContent = 'Almacenamiento Local';
+        localWarn?.classList.remove('hidden');
+        loadLocalFallbackData();
+      }
+    }
+
+    function setupFirestoreListeners() {
+      if (!db || !currentUser) return;
+      try {
+        const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'app_config', 'main');
+        onSnapshot(configDocRef, (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.catalog && Array.isArray(data.catalog.plants) && data.catalog.plants.length > 0) {
+              appState.catalog = data.catalog;
+            }
+            if (data.chiefPassword) appState.chiefPassword = data.chiefPassword;
+            if (data.supervisorPassword) appState.supervisorPassword = data.supervisorPassword;
+            syncAllSelectors();
+            if (appState.accessRole === 'chief') renderBuilderCanvas();
+          } else {
+            saveCatalogToFirestore(true);
+          }
+        }, (err) => {
+          console.warn('Error leyendo configuración de Firestore:', err);
+          loadLocalFallbackData();
+        });
+
+        const logsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'diagnostic_logs');
+        onSnapshot(logsColRef, (snap) => {
+          const items = [];
+          snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+          items.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          appState.logs = items;
+          try {
+            localStorage.setItem('indusflow_logs_v1', JSON.stringify(items.slice(0, 250)));
+          } catch (e) {}
+          renderDashboard();
+        }, (err) => {
+          console.warn('Error leyendo registros de Firestore:', err);
+          loadLocalFallbackData();
+        });
+      } catch (err) {
+        console.error('Error configurando listeners:', err);
+        loadLocalFallbackData();
+      }
+    }
+
+    function loadLocalFallbackData() {
+      try {
+        const savedCatalog = localStorage.getItem('indusflow_catalog_v1');
+        if (savedCatalog) {
+          const parsedCat = JSON.parse(savedCatalog);
+          if (parsedCat && Array.isArray(parsedCat.plants) && parsedCat.plants.length > 0) {
+            appState.catalog = parsedCat;
+          }
+        }
+        const savedPass = localStorage.getItem('indusflow_passwords_v1');
+        if (savedPass) {
+          const parsedPass = JSON.parse(savedPass);
+          if (parsedPass.chief) appState.chiefPassword = parsedPass.chief;
+          if (parsedPass.supervisor) appState.supervisorPassword = parsedPass.supervisor;
+        }
+        const savedLogs = localStorage.getItem('indusflow_logs_v1');
+        if (savedLogs) {
+          const parsedLogs = JSON.parse(savedLogs);
+          if (Array.isArray(parsedLogs)) {
+            appState.logs = parsedLogs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          }
+        }
+      } catch (e) {
+        console.warn('Error cargando respaldo local:', e);
+      }
+      syncAllSelectors();
+      renderDashboard();
+    }
+
+    window.saveCatalogToFirestore = async function(silent = false) {
+      try {
+        localStorage.setItem('indusflow_catalog_v1', JSON.stringify(appState.catalog));
+        localStorage.setItem('indusflow_passwords_v1', JSON.stringify({
+          chief: appState.chiefPassword,
+          supervisor: appState.supervisorPassword
+        }));
+      } catch (e) {}
+
+      if (db && currentUser) {
+        try {
+          const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'app_config', 'main');
+          await setDoc(configDocRef, {
+            catalog: appState.catalog,
+            chiefPassword: appState.chiefPassword,
+            supervisorPassword: appState.supervisorPassword,
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (err) {
+          console.error('Error guardando catálogo en la nube:', err);
+        }
+      }
+      if (!silent) {
+        showToast('Cambios guardados y sincronizados correctamente.', 'success');
+      }
+    };
+
+    window.openFirebaseConfigModal = function() {
+      if (appState.accessRole === 'operator') {
+        openAdminLoginModal();
+        return;
+      }
+      const existing = localStorage.getItem('indusflow_custom_firebase_cfg') || '';
+      document.getElementById('firebase-config-textarea').value = existing;
+      document.getElementById('modal-firebase-config').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.saveCustomFirebaseConfig = function() {
+      const raw = document.getElementById('firebase-config-textarea').value.trim();
+      if (!raw) {
+        showToast('Pega el objeto JSON de firebaseConfig primero.', 'error');
+        return;
+      }
+      try {
+        // Permite pegar tanto JSON puro como el bloque JS "const firebaseConfig = { ... };"
+        let cleaned = raw;
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace !== -1) {
+          cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+        }
+        // Convertir claves sin comillas (ej. apiKey:) a JSON válido
+        cleaned = cleaned.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":').replace(/'/g, '"');
+        const parsed = JSON.parse(cleaned);
+        if (!parsed.projectId || !parsed.apiKey) {
+          throw new Error('Faltan campos apiKey o projectId');
+        }
+        localStorage.setItem('indusflow_custom_firebase_cfg', JSON.stringify(parsed));
+        showToast('Configuración guardada. Conectando con Firebase...', 'success');
+        setTimeout(() => window.location.reload(), 800);
+      } catch (e) {
+        showToast('Formato inválido. Asegúrate de copiar el bloque firebaseConfig completo.', 'error');
+      }
+    };
+
+    window.clearCustomFirebaseConfig = function() {
+      localStorage.removeItem('indusflow_custom_firebase_cfg');
+      showToast('Modo Local restablecido.', 'info');
+      setTimeout(() => window.location.reload(), 600);
+    };
+
+    async function saveLogToFirestore(logObj) {
+      appState.logs.unshift(logObj);
+      try {
+        localStorage.setItem('indusflow_logs_v1', JSON.stringify(appState.logs.slice(0, 250)));
+      } catch (e) {}
+      renderDashboard();
+
+      if (!db || !currentUser) return;
+      try {
+        const logsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'diagnostic_logs');
+        await addDoc(logsColRef, logObj);
+      } catch (err) {
+        console.error('Error guardando registro de diagnóstico:', err);
+      }
+    }
+
+    // =========================================================================
+    // 3. NAVEGACIÓN, SEGURIDAD POR ROLES Y HELPERS DE JERARQUÍA
+    // =========================================================================
+    window.switchTab = function(tabName) {
+      if (tabName === 'builder' && appState.accessRole !== 'chief') {
+        openAdminLoginModal();
+        return;
+      }
+      if (tabName === 'dashboard' && appState.accessRole === 'operator') {
+        openAdminLoginModal();
+        return;
+      }
+
+      ['operator', 'builder', 'dashboard'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        const isAllowed = (t === 'operator') ||
+                          (t === 'dashboard' && (appState.accessRole === 'supervisor' || appState.accessRole === 'chief')) ||
+                          (t === 'builder' && appState.accessRole === 'chief');
+
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.className = 'nav-btn flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-[#039AE5] shadow cursor-pointer';
+        } else {
+          view.classList.add('hidden');
+          const visibilityClass = isAllowed ? 'flex' : 'hidden';
+          btn.className = `nav-btn ${visibilityClass} items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all text-white hover:bg-white/15 cursor-pointer`;
+        }
+      });
+
+      if (tabName === 'builder') {
+        renderBuilderCanvas();
+      } else if (tabName === 'dashboard') {
+        renderDashboard();
+      }
+      lucide.createIcons();
+    };
+
+    function updateAdminLockBadge() {
+      const builderBtn = document.getElementById('tab-builder');
+      const dashBtn = document.getElementById('tab-dashboard');
+      const accessBtn = document.getElementById('btn-admin-access');
+
+      if (appState.accessRole === 'chief') {
+        builderBtn?.classList.remove('hidden');
+        builderBtn?.classList.add('flex');
+        dashBtn?.classList.remove('hidden');
+        dashBtn?.classList.add('flex');
+        accessBtn?.classList.add('hidden');
+      } else if (appState.accessRole === 'supervisor') {
+        builderBtn?.classList.add('hidden');
+        builderBtn?.classList.remove('flex');
+        dashBtn?.classList.remove('hidden');
+        dashBtn?.classList.add('flex');
+        if (accessBtn) {
+          accessBtn.classList.remove('hidden');
+          accessBtn.title = 'Cerrar sesión de Supervisor';
+          accessBtn.innerHTML = `<i data-lucide="log-out" class="w-4 h-4"></i><span class="hidden sm:inline">Salir Supervisor</span>`;
+          accessBtn.onclick = lockAdminSession;
+        }
+      } else {
+        builderBtn?.classList.add('hidden');
+        builderBtn?.classList.remove('flex');
+        dashBtn?.classList.add('hidden');
+        dashBtn?.classList.remove('flex');
+        if (accessBtn) {
+          accessBtn.classList.remove('hidden');
+          accessBtn.title = 'Acceso restringido para supervisores y jefes';
+          accessBtn.innerHTML = `<i data-lucide="shield-lock" class="w-4 h-4"></i><span class="hidden sm:inline">Acceso Restringido</span>`;
+          accessBtn.onclick = openAdminLoginModal;
+        }
+      }
+      lucide.createIcons();
+    }
+
+    window.openAdminLoginModal = function() {
+      const modal = document.getElementById('modal-admin-login');
+      const input = document.getElementById('admin-password-input');
+      const errEl = document.getElementById('admin-login-error');
+      input.value = '';
+      input.type = 'password';
+      errEl.classList.add('hidden');
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+      setTimeout(() => input.focus(), 60);
+    };
+
+    window.closeAdminLoginModal = function() {
+      document.getElementById('modal-admin-login').classList.add('hidden');
+    };
+
+    window.togglePasswordVisibility = function(inputId, iconId) {
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      if (icon) {
+        icon.setAttribute('data-lucide', isHidden ? 'eye-off' : 'eye');
+        lucide.createIcons();
+      }
+    };
+
+    window.submitAdminLogin = function(event) {
+      event.preventDefault();
+      const entered = document.getElementById('admin-password-input').value;
+      const errEl = document.getElementById('admin-login-error');
+
+      if (entered === appState.chiefPassword) {
+        appState.accessRole = 'chief';
+        closeAdminLoginModal();
+        updateAdminLockBadge();
+        showToast('Bienvenido, Jefe. Acceso completo a Dashboard y Edición habilitado.', 'success');
+        switchTab('builder');
+      } else if (entered === appState.supervisorPassword) {
+        appState.accessRole = 'supervisor';
+        closeAdminLoginModal();
+        updateAdminLockBadge();
+        showToast('Bienvenido, Supervisor. Acceso al Dashboard habilitado.', 'success');
+        switchTab('dashboard');
+      } else {
+        errEl.classList.remove('hidden');
+        const input = document.getElementById('admin-password-input');
+        input.select();
+        lucide.createIcons();
+      }
+    };
+
+    window.lockAdminSession = function() {
+      appState.accessRole = 'operator';
+      appState.selectedNodeId = null;
+      updateAdminLockBadge();
+      switchTab('operator');
+      showToast('Sesión cerrada. Modo Colaborador activo.', 'info');
+    };
+
+    window.openChangeAdminPassModal = function() {
+      if (appState.accessRole !== 'chief') return;
+      document.getElementById('pass-current-input').value = '';
+      document.getElementById('pass-supervisor-input').value = '';
+      document.getElementById('pass-chief-input').value = '';
+      document.getElementById('pass-supervisor-input').type = 'password';
+      document.getElementById('pass-chief-input').type = 'password';
+      document.getElementById('change-pass-error').classList.add('hidden');
+      document.getElementById('modal-change-admin-pass').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.closeChangeAdminPassModal = function() {
+      document.getElementById('modal-change-admin-pass').classList.add('hidden');
+    };
+
+    window.submitChangeAdminPassword = async function(event) {
+      event.preventDefault();
+      const curr = document.getElementById('pass-current-input').value;
+      const newSup = document.getElementById('pass-supervisor-input').value.trim();
+      const newChief = document.getElementById('pass-chief-input').value.trim();
+      const errEl = document.getElementById('change-pass-error');
+
+      if (curr !== appState.chiefPassword) {
+        errEl.textContent = 'La clave actual de Jefe no coincide.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (newSup.length < 4 || newChief.length < 4) {
+        errEl.textContent = 'Ambas contraseñas deben tener al menos 4 caracteres.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (newSup === newChief) {
+        errEl.textContent = 'La clave de Supervisor y la de Jefe deben ser diferentes.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      appState.supervisorPassword = newSup;
+      appState.chiefPassword = newChief;
+      closeChangeAdminPassModal();
+      await saveCatalogToFirestore(true);
+      showToast('Claves de Supervisor y Jefe actualizadas y sincronizadas.', 'success');
+    };
+
+    window.showToast = function(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-red-900 text-white border-red-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `pointer-events-auto rounded-2xl border px-4 py-3 text-xs sm:text-sm font-semibold shadow-xl flex items-center gap-2.5 transition-all ${styles[type] || styles.info}`;
+      el.innerHTML = `<span class="flex-1">${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    };
+
+    function getPlant(plantId) {
+      return appState.catalog.plants.find(p => p.id === plantId) || appState.catalog.plants[0];
+    }
+    function getMachine(plant, machineId) {
+      if (!plant) return null;
+      return plant.machines.find(m => m.id === machineId) || plant.machines[0];
+    }
+    function getEquipment(machine, eqId) {
+      if (!machine) return null;
+      return machine.equipments.find(e => e.id === eqId) || machine.equipments[0];
+    }
+
+    function syncAllSelectors() {
+      const plants = appState.catalog.plants;
+      if (!plants.length) return;
+
+      const opPlant = getPlant(appState.opPlantId);
+      appState.opPlantId = opPlant.id;
+      const opMach = getMachine(opPlant, appState.opMachineId);
+      appState.opMachineId = opMach?.id || '';
+      const opEq = getEquipment(opMach, appState.opEquipmentId);
+      appState.opEquipmentId = opEq?.id || '';
+
+      document.getElementById('op-plant-select').innerHTML = plants.map(p => `<option value="${p.id}" ${p.id === opPlant.id ? 'selected' : ''}>${p.name}</option>`).join('');
+      document.getElementById('op-machine-select').innerHTML = (opPlant.machines || []).map(m => `<option value="${m.id}" ${m.id === opMach?.id ? 'selected' : ''}>${m.name}</option>`).join('');
+      document.getElementById('op-equipment-select').innerHTML = (opMach?.equipments || []).map(e => `<option value="${e.id}" ${e.id === opEq?.id ? 'selected' : ''}>${e.name}</option>`).join('');
+
+      const quickWrap = document.getElementById('op-quick-equipments');
+      quickWrap.innerHTML = (opMach?.equipments || []).map(e => {
+        const isSelected = e.id === appState.opEquipmentId;
+        return `
+          <button type="button" onclick="selectQuickEquipment('${e.id}')" class="p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${isSelected ? 'bg-amber-50 border-amber-500 text-slate-900 shadow-sm ring-2 ring-amber-400/30' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-slate-300'}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-extrabold truncate">${e.name}</span>
+              ${isSelected ? '<span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${Object.keys(e.nodes || {}).length} pasos</div>
+          </button>
+        `;
+      }).join('');
+
+      const admPlant = getPlant(appState.admPlantId);
+      appState.admPlantId = admPlant.id;
+      const admMach = getMachine(admPlant, appState.admMachineId);
+      appState.admMachineId = admMach?.id || '';
+      const admEq = getEquipment(admMach, appState.admEquipmentId);
+      appState.admEquipmentId = admEq?.id || '';
+
+      document.getElementById('adm-plant-select').innerHTML = plants.map(p => `<option value="${p.id}" ${p.id === admPlant.id ? 'selected' : ''}>${p.name}</option>`).join('');
+      document.getElementById('adm-machine-select').innerHTML = (admPlant.machines || []).map(m => `<option value="${m.id}" ${m.id === admMach?.id ? 'selected' : ''}>${m.name}</option>`).join('');
+      document.getElementById('adm-equipment-select').innerHTML = (admMach?.equipments || []).map(e => `<option value="${e.id}" ${e.id === admEq?.id ? 'selected' : ''}>${e.name}</option>`).join('');
+
+      const dashPlantSel = document.getElementById('dash-filter-plant');
+      const dashMachSel = document.getElementById('dash-filter-machine');
+      const dashEqSel = document.getElementById('dash-filter-equipment');
+      if (dashPlantSel && dashMachSel && dashEqSel) {
+        const prevDashPlant = dashPlantSel.value;
+        const prevDashMach = dashMachSel.value;
+        const prevDashEq = dashEqSel.value;
+
+        dashPlantSel.innerHTML = `<option value="ALL">Todas las Plantas</option>` + plants.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        if ([...dashPlantSel.options].some(o => o.value === prevDashPlant)) dashPlantSel.value = prevDashPlant;
+
+        const allMachines = plants.flatMap(p => p.machines || []);
+        dashMachSel.innerHTML = `<option value="ALL">Todas las Máquinas</option>` + allMachines.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+        if ([...dashMachSel.options].some(o => o.value === prevDashMach)) dashMachSel.value = prevDashMach;
+
+        // Deduplicar equipos por nombre para que no se repitan 3 veces (Línea 90, 100 y 110)
+        const allEquipments = allMachines.flatMap(m => m.equipments || []);
+        const uniqueEqNames = [...new Set(allEquipments.map(e => (e.name || '').trim()).filter(Boolean))];
+        dashEqSel.innerHTML = `<option value="ALL">Todos los Equipos</option>` + uniqueEqNames.map(name => `<option value="${name}">${name}</option>`).join('');
+        if ([...dashEqSel.options].some(o => o.value === prevDashEq)) dashEqSel.value = prevDashEq;
+      }
+    }
+
+    window.onOpPlantChange = function() {
+      appState.opPlantId = document.getElementById('op-plant-select').value;
+      const plant = getPlant(appState.opPlantId);
+      appState.opMachineId = plant?.machines[0]?.id || '';
+      appState.opEquipmentId = plant?.machines[0]?.equipments[0]?.id || '';
+      syncAllSelectors();
+    };
+
+    window.onOpMachineChange = function() {
+      appState.opMachineId = document.getElementById('op-machine-select').value;
+      const plant = getPlant(appState.opPlantId);
+      const machine = getMachine(plant, appState.opMachineId);
+      appState.opEquipmentId = machine?.equipments[0]?.id || '';
+      syncAllSelectors();
+    };
+
+    window.onOpEquipmentChange = function() {
+      appState.opEquipmentId = document.getElementById('op-equipment-select').value;
+      syncAllSelectors();
+    };
+
+    window.selectQuickEquipment = function(eqId) {
+      appState.opEquipmentId = eqId;
+      document.getElementById('op-equipment-select').value = eqId;
+      syncAllSelectors();
+    };
+
+    // =========================================================================
+    // 4. MOTOR DE EJECUCIÓN GUIADA PARA EL OPERADOR (CON CRONÓMETRO OCULTO)
+    // =========================================================================
+    let activeSession = null;
+
+    window.startDiagnosticSession = function() {
+      const operatorName = document.getElementById('op-operator-name').value.trim().replace(/\s+/g, ' ');
+      if (!operatorName) {
+        showToast('Por favor ingresa el nombre y apellido del operador antes de iniciar.', 'error');
+        document.getElementById('op-operator-name').focus();
+        return;
+      }
+      if (!operatorName.includes(' ') || operatorName.split(' ')[1].length < 2) {
+        showToast('Por favor ingresa tanto el Nombre como el Apellido del operador.', 'error');
+        document.getElementById('op-operator-name').focus();
+        return;
+      }
+
+      const plant = getPlant(document.getElementById('op-plant-select').value);
+      const machine = getMachine(plant, document.getElementById('op-machine-select').value);
+      const equipment = getEquipment(machine, document.getElementById('op-equipment-select').value);
+
+      if (!equipment || !equipment.nodes || Object.keys(equipment.nodes).length === 0) {
+        showToast('El equipo seleccionado aún no tiene un diagrama configurado.', 'error');
+        return;
+      }
+
+      const now = performance.now();
+      activeSession = {
+        plantId: plant.id,
+        plantName: plant.name,
+        machineId: machine.id,
+        machineName: machine.name,
+        equipmentId: equipment.id,
+        equipmentName: equipment.name,
+        operator: operatorName,
+        shift: document.getElementById('op-shift-select').value,
+        orderNote: document.getElementById('op-order-note').value.trim(),
+        nodesMap: equipment.nodes,
+        currentNodeId: equipment.startId,
+        startPerf: now,
+        stepStartPerf: now,
+        history: [],
+        auditTrail: []
+      };
+
+      const startNode = activeSession.nodesMap[activeSession.currentNodeId];
+      if (startNode && startNode.type === 'T' && startNode.out && startNode.out.length === 1) {
+        activeSession.history.push({
+          nodeId: startNode.id,
+          type: startNode.type,
+          text: startNode.text,
+          choiceLabel: 'Inicio',
+          durationSec: 0
+        });
+        activeSession.currentNodeId = startNode.out[0].to;
+      }
+
+      document.getElementById('op-setup-screen').classList.add('hidden');
+      document.getElementById('op-finish-screen').classList.add('hidden');
+      document.getElementById('op-runner-screen').classList.remove('hidden');
+
+      document.getElementById('run-plant-badge').textContent = plant.name;
+      document.getElementById('run-machine-badge').textContent = machine.name;
+      document.getElementById('run-equipment-title').textContent = equipment.name;
+      document.getElementById('run-operator-footer').textContent = `${operatorName} (${activeSession.shift})`;
+
+      renderCurrentRunnerStep();
+    };
+
+    function renderCurrentRunnerStep() {
+      if (!activeSession) return;
+      const node = activeSession.nodesMap[activeSession.currentNodeId];
+
+      if (!node || (node.type === 'T' && (!node.out || node.out.length === 0)) || !node.out || node.out.length === 0) {
+        finishDiagnosticSession();
+        return;
+      }
+
+      const stepNumber = activeSession.history.filter(h => h.type !== 'T').length + 1;
+      document.getElementById('run-step-counter').textContent = `Paso ${stepNumber}`;
+      document.getElementById('run-node-id').textContent = `ID #${node.id}`;
+      document.getElementById('run-step-text').textContent = node.text;
+
+      const noteBox = document.getElementById('run-step-note-box');
+      if (node.note && node.note.trim()) {
+        document.getElementById('run-step-note-text').textContent = node.note;
+        noteBox.classList.remove('hidden');
+      } else {
+        noteBox.classList.add('hidden');
+      }
+
+      const imgBox = document.getElementById('run-step-image-box');
+      const imgEl = document.getElementById('run-step-image');
+      if (node.image && node.image.trim()) {
+        imgEl.src = node.image;
+        imgBox.classList.remove('hidden');
+      } else {
+        imgBox.classList.add('hidden');
+      }
+
+      const banner = document.getElementById('run-type-banner');
+      const typeLabel = document.getElementById('run-type-label');
+      const actionsContainer = document.getElementById('run-actions-container');
+
+      const isDecision = (node.type === 'D' || node.type === 'M' || node.out.length > 1);
+
+      if (isDecision) {
+        banner.className = 'px-6 py-3 bg-[#039AE5] text-white flex items-center justify-between';
+        typeLabel.innerHTML = `<i data-lucide="git-branch" class="w-4 h-4"></i> PUNTO DE DECISIÓN — VERIFICAR EN MÁQUINA`;
+
+        const sortedEdges = [...node.out].sort((a, b) => {
+          const la = (a.label || '').toLowerCase();
+          const lb = (b.label || '').toLowerCase();
+          if (la.startsWith('s')) return -1;
+          if (lb.startsWith('s')) return 1;
+          return 0;
+        });
+
+        actionsContainer.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            ${sortedEdges.map((edge, idx) => {
+              const lbl = edge.label || (idx === 0 ? 'Sí' : 'No');
+              const isYes = lbl.toLowerCase().startsWith('s');
+              const isNo = lbl.toLowerCase().startsWith('n');
+              const btnStyle = isYes
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-b-4 border-emerald-800'
+                : isNo
+                  ? 'bg-red-600 hover:bg-red-700 text-white border-b-4 border-red-800'
+                  : 'bg-slate-800 hover:bg-slate-900 text-white border-b-4 border-slate-950';
+              const iconName = isYes ? 'check' : isNo ? 'x' : 'arrow-right';
+              return `
+                <button onclick="advanceToNode(${edge.to}, '${lbl.replace(/'/g, "\\'")}')" class="py-5 px-6 rounded-2xl ${btnStyle} font-extrabold text-lg sm:text-xl shadow-md active:translate-y-0.5 flex items-center justify-center gap-3 transition-all cursor-pointer">
+                  <i data-lucide="${iconName}" class="w-6 h-6"></i>
+                  <span>${lbl.toUpperCase()}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        banner.className = 'px-6 py-3 bg-blue-600 text-white flex items-center justify-between';
+        typeLabel.innerHTML = `<i data-lucide="wrench" class="w-4 h-4"></i> ACTIVIDAD MECÁNICA / OPERATIVA`;
+        const nextEdge = node.out[0];
+        actionsContainer.innerHTML = `
+          <button onclick="advanceToNode(${nextEdge.to}, 'Actividad Completada')" class="w-full py-5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white border-b-4 border-emerald-800 font-extrabold text-lg sm:text-xl shadow-md active:translate-y-0.5 flex items-center justify-center gap-3 transition-all cursor-pointer">
+            <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+            <span>ACTIVIDAD COMPLETADA / CONTINUAR</span>
+          </button>
+        `;
+      }
+
+      const canGoBack = activeSession.history.filter(h => h.type !== 'T').length > 0;
+      document.getElementById('btn-prev-step').disabled = !canGoBack;
+
+      lucide.createIcons();
+    }
+
+    window.advanceToNode = function(targetNodeId, choiceLabel) {
+      if (!activeSession) return;
+      const now = performance.now();
+      const elapsedSec = Math.max(0.1, Number(((now - activeSession.stepStartPerf) / 1000).toFixed(2)));
+      const currentNode = activeSession.nodesMap[activeSession.currentNodeId];
+
+      const record = {
+        nodeId: currentNode.id,
+        type: currentNode.type,
+        text: currentNode.text,
+        choiceLabel: choiceLabel,
+        durationSec: elapsedSec,
+        isBacktrack: false
+      };
+
+      activeSession.history.push(record);
+      activeSession.auditTrail.push(record);
+      activeSession.currentNodeId = Number(targetNodeId);
+      activeSession.stepStartPerf = now;
+
+      renderCurrentRunnerStep();
+    };
+
+    window.goBackOneStep = function() {
+      if (!activeSession) return;
+      if (activeSession.history.length === 0) return;
+      const lastItem = activeSession.history[activeSession.history.length - 1];
+      if (lastItem.type === 'T') return;
+
+      const now = performance.now();
+      const elapsedBeforeBack = Math.max(0.1, Number(((now - activeSession.stepStartPerf) / 1000).toFixed(2)));
+      const currentNode = activeSession.nodesMap[activeSession.currentNodeId];
+
+      activeSession.auditTrail.push({
+        nodeId: currentNode ? currentNode.id : 0,
+        type: currentNode ? currentNode.type : 'P',
+        text: currentNode ? currentNode.text : 'Paso intermedio',
+        choiceLabel: '← Retroceso de operador',
+        durationSec: elapsedBeforeBack,
+        isBacktrack: true
+      });
+
+      const popped = activeSession.history.pop();
+      activeSession.currentNodeId = popped.nodeId;
+      activeSession.stepStartPerf = now;
+
+      showToast('Retrocediste al paso anterior.', 'info');
+      renderCurrentRunnerStep();
+    };
+
+    async function finishDiagnosticSession() {
+      if (!activeSession) return;
+      const now = performance.now();
+      const totalDurationSec = Math.max(1, Math.round((now - activeSession.startPerf) / 1000));
+
+      const meaningfulSteps = activeSession.history.filter(h => h.type !== 'T');
+      const lastStepText = (meaningfulSteps[meaningfulSteps.length - 1]?.text || '').toLowerCase();
+      const isEscalated = lastStepText.includes('mecánico') || lastStepText.includes('mecanico') || lastStepText.includes('ayuda');
+      const outcomeStatus = isEscalated ? 'Escalado a Mecánico' : 'Resuelto en Línea';
+
+      const logPayload = {
+        timestamp: Date.now(),
+        dateIso: new Date().toISOString(),
+        plantId: activeSession.plantId,
+        plantName: activeSession.plantName,
+        machineId: activeSession.machineId,
+        machineName: activeSession.machineName,
+        equipmentId: activeSession.equipmentId,
+        equipmentName: activeSession.equipmentName,
+        operator: activeSession.operator,
+        shift: activeSession.shift,
+        orderNote: activeSession.orderNote,
+        totalDurationSec: totalDurationSec,
+        stepsCount: meaningfulSteps.length,
+        outcome: outcomeStatus,
+        stepsDetail: activeSession.auditTrail
+      };
+
+      await saveLogToFirestore(logPayload);
+
+      document.getElementById('op-runner-screen').classList.add('hidden');
+      document.getElementById('op-finish-screen').classList.remove('hidden');
+
+      document.getElementById('finish-location').textContent = `${activeSession.plantName} — ${activeSession.machineName}`;
+      document.getElementById('finish-equipment').textContent = activeSession.equipmentName;
+      document.getElementById('finish-steps-count').textContent = `${meaningfulSteps.length} actividades/verificaciones`;
+
+      const outcomeEl = document.getElementById('finish-outcome');
+      const iconWrap = document.getElementById('finish-icon-wrap');
+      const badgeEl = document.getElementById('finish-status-badge');
+
+      outcomeEl.textContent = outcomeStatus;
+      if (isEscalated) {
+        outcomeEl.className = 'font-extrabold text-amber-600';
+        iconWrap.className = 'w-20 h-20 rounded-2xl mx-auto flex items-center justify-center bg-amber-100 text-amber-600';
+        iconWrap.innerHTML = `<i data-lucide="wrench" class="w-11 h-11"></i>`;
+        badgeEl.className = 'inline-block text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 mb-2';
+        badgeEl.textContent = 'Escalado a Mantenimiento';
+      } else {
+        outcomeEl.className = 'font-extrabold text-emerald-600';
+        iconWrap.className = 'w-20 h-20 rounded-2xl mx-auto flex items-center justify-center bg-emerald-100 text-emerald-600';
+        iconWrap.innerHTML = `<i data-lucide="check-circle-2" class="w-12 h-12"></i>`;
+        badgeEl.className = 'inline-block text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 mb-2';
+        badgeEl.textContent = 'Equipo Operativo';
+      }
+
+      activeSession = null;
+      lucide.createIcons();
+    }
+
+    window.confirmCancelSession = function() {
+      document.getElementById('modal-confirm-cancel').classList.remove('hidden');
+    };
+
+    window.abortDiagnosticSession = function() {
+      document.getElementById('modal-confirm-cancel').classList.add('hidden');
+      activeSession = null;
+      resetToOperatorSetup();
+    };
+
+    window.resetToOperatorSetup = function() {
+      document.getElementById('op-runner-screen').classList.add('hidden');
+      document.getElementById('op-finish-screen').classList.add('hidden');
+      document.getElementById('op-setup-screen').classList.remove('hidden');
+    };
+
+    // =========================================================================
+    // 5. GESTOR ESCALABLE DE PLANTAS & EDITOR VISUAL DE DIAGRAMAS
+    // =========================================================================
+    window.onAdmPlantChange = function() {
+      appState.admPlantId = document.getElementById('adm-plant-select').value;
+      const plant = getPlant(appState.admPlantId);
+      appState.admMachineId = plant?.machines[0]?.id || '';
+      appState.admEquipmentId = plant?.machines[0]?.equipments[0]?.id || '';
+      appState.selectedNodeId = null;
+      syncAllSelectors();
+      renderBuilderCanvas();
+    };
+
+    window.onAdmMachineChange = function() {
+      appState.admMachineId = document.getElementById('adm-machine-select').value;
+      const plant = getPlant(appState.admPlantId);
+      const machine = getMachine(plant, appState.admMachineId);
+      appState.admEquipmentId = machine?.equipments[0]?.id || '';
+      appState.selectedNodeId = null;
+      syncAllSelectors();
+      renderBuilderCanvas();
+    };
+
+    window.onAdmEquipmentChange = function() {
+      appState.admEquipmentId = document.getElementById('adm-equipment-select').value;
+      appState.selectedNodeId = null;
+      renderBuilderCanvas();
+    };
+
+    window.promptCreateEntity = function(type) {
+      appState.pendingEntityType = type;
+      const titles = {
+        plant: 'Crear Nueva Planta Industrial',
+        machine: 'Crear Nueva Máquina / Línea',
+        equipment: 'Crear Nuevo Equipo con Diagrama'
+      };
+      document.getElementById('modal-entity-title').textContent = titles[type] || 'Nuevo Elemento';
+      document.getElementById('modal-entity-input').value = '';
+      document.getElementById('modal-create-entity').classList.remove('hidden');
+      setTimeout(() => document.getElementById('modal-entity-input').focus(), 50);
+    };
+
+    window.closeCreateEntityModal = function() {
+      document.getElementById('modal-create-entity').classList.add('hidden');
+    };
+
+    window.confirmCreateEntity = function() {
+      const name = document.getElementById('modal-entity-input').value.trim();
+      if (!name) return;
+
+      const type = appState.pendingEntityType;
+      const uid = Date.now();
+
+      if (type === 'plant') {
+        const newPlantId = `plant_${uid}`;
+        const newMachId = `mach_${uid}`;
+        const newEqId = `eq_${uid}`;
+        appState.catalog.plants.push({
+          id: newPlantId,
+          name,
+          machines: [{
+            id: newMachId,
+            name: 'Línea Principal',
+            equipments: [{
+              id: newEqId,
+              name: 'Equipo 1',
+              startId: 1,
+              nodes: {
+                1: { id: 1, type: 'T', text: 'Inicio de diagnóstico', out: [{ to: 2, label: '' }], note: '', image: '', x: 120, y: 60 },
+                2: { id: 2, type: 'P', text: 'Verificar estado general del equipo', out: [{ to: 3, label: '' }], note: '', image: '', x: 120, y: 220 },
+                3: { id: 3, type: 'T', text: 'Fin', out: [], note: '', image: '', x: 120, y: 380 }
+              }
+            }]
+          }]
+        });
+        appState.admPlantId = newPlantId;
+        appState.admMachineId = newMachId;
+        appState.admEquipmentId = newEqId;
+      } else if (type === 'machine') {
+        const plant = getPlant(appState.admPlantId);
+        const newMachId = `mach_${uid}`;
+        const newEqId = `eq_${uid}`;
+        plant.machines.push({
+          id: newMachId,
+          name,
+          equipments: [{
+            id: newEqId,
+            name: 'Equipo 1',
+            startId: 1,
+            nodes: {
+              1: { id: 1, type: 'T', text: 'Inicio de diagnóstico', out: [{ to: 2, label: '' }], note: '', image: '', x: 120, y: 60 },
+              2: { id: 2, type: 'P', text: 'Realizar inspección inicial', out: [{ to: 3, label: '' }], note: '', image: '', x: 120, y: 220 },
+              3: { id: 3, type: 'T', text: 'Fin', out: [], note: '', image: '', x: 120, y: 380 }
+            }
+          }]
+        });
+        appState.admMachineId = newMachId;
+        appState.admEquipmentId = newEqId;
+      } else if (type === 'equipment') {
+        const plant = getPlant(appState.admPlantId);
+        const machine = getMachine(plant, appState.admMachineId);
+        const newEqId = `eq_${uid}`;
+        machine.equipments.push({
+          id: newEqId,
+          name,
+          startId: 1,
+          nodes: {
+            1: { id: 1, type: 'T', text: `Fallo en ${name}`, out: [{ to: 2, label: '' }], note: '', image: '', x: 120, y: 60 },
+            2: { id: 2, type: 'D', text: '¿El equipo responde correctamente?', out: [{ to: 3, label: 'Sí' }, { to: 4, label: 'No' }], note: '', image: '', x: 120, y: 220 },
+            3: { id: 3, type: 'T', text: 'Fin', out: [], note: '', image: '', x: 60, y: 390 },
+            4: { id: 4, type: 'P', text: 'Solicitar ayuda al mecánico', out: [{ to: 3, label: '' }], note: '', image: '', x: 350, y: 390 }
+          }
+        });
+        appState.admEquipmentId = newEqId;
+      }
+
+      closeCreateEntityModal();
+      syncAllSelectors();
+      renderBuilderCanvas();
+      saveCatalogToFirestore(true);
+      showToast(`"${name}" agregado correctamente.`, 'success');
+    };
+
+    function getCurrentAdmEquipment() {
+      const plant = getPlant(appState.admPlantId);
+      const machine = getMachine(plant, appState.admMachineId);
+      return getEquipment(machine, appState.admEquipmentId);
+    }
+
+    window.zoomCanvas = function(delta) {
+      appState.canvasZoom = Math.min(1.5, Math.max(0.5, Number((appState.canvasZoom + delta).toFixed(2))));
+      const stage = document.getElementById('diagram-stage');
+      if (stage) stage.style.transform = `scale(${appState.canvasZoom})`;
+      const lbl = document.getElementById('canvas-zoom-label');
+      if (lbl) lbl.textContent = `${Math.round(appState.canvasZoom * 100)}%`;
+    };
+
+    window.autoLayoutCurrentFlow = function() {
+      const eq = getCurrentAdmEquipment();
+      if (!eq) return;
+      computeBfsLayout(eq);
+      renderBuilderCanvas();
+      showToast('Diagrama ordenado automáticamente.', 'info');
+    };
+
+    window.addDiagramNode = function(kind) {
+      const eq = getCurrentAdmEquipment();
+      if (!eq) return;
+      const existingIds = Object.keys(eq.nodes).map(Number);
+      const nextId = existingIds.length ? Math.max(...existingIds) + 1 : 1;
+
+      const wrapper = document.getElementById('diagram-scroll-wrapper');
+      const baseX = Math.round(((wrapper?.scrollLeft || 0) + 140) / appState.canvasZoom);
+      const baseY = Math.round(((wrapper?.scrollTop || 0) + 120) / appState.canvasZoom);
+
+      let type = 'P';
+      let text = 'Nueva actividad mecánica';
+      if (kind === 'T_START') {
+        type = 'T';
+        text = 'Inicio de diagnóstico';
+        eq.startId = nextId;
+      } else if (kind === 'T_END') {
+        type = 'T';
+        text = 'Fin';
+      } else if (kind === 'D') {
+        type = 'D';
+        text = '¿Se solucionó la falla?';
+      }
+
+      eq.nodes[nextId] = {
+        id: nextId,
+        type,
+        text,
+        out: [],
+        note: '',
+        image: '',
+        x: baseX,
+        y: baseY
+      };
+
+      appState.selectedNodeId = nextId;
+      renderBuilderCanvas();
+      populateInspector();
+      showToast(`Bloque #${nextId} agregado al lienzo.`, 'info');
+    };
+
+    function renderBuilderCanvas() {
+      const eq = getCurrentAdmEquipment();
+      const nodesLayer = document.getElementById('diagram-nodes-layer');
+      const svgLayer = document.getElementById('diagram-edges-svg');
+      if (!eq || !nodesLayer || !svgLayer) return;
+
+      const nodesList = Object.values(eq.nodes || {});
+      let maxX = 1600;
+      let maxY = 1400;
+      nodesList.forEach(n => {
+        if ((n.x || 0) + 340 > maxX) maxX = n.x + 340;
+        if ((n.y || 0) + 260 > maxY) maxY = n.y + 260;
+      });
+
+      const stage = document.getElementById('diagram-stage');
+      stage.style.width = `${maxX}px`;
+      stage.style.height = `${maxY}px`;
+      svgLayer.setAttribute('viewBox', `0 0 ${maxX} ${maxY}`);
+
+      nodesLayer.innerHTML = nodesList.map(n => {
+        const isSelected = Number(appState.selectedNodeId) === Number(n.id);
+        const isStart = Number(eq.startId) === Number(n.id);
+        const isEnd = n.type === 'T' && (!n.out || n.out.length === 0) && !isStart;
+
+        let headerBg = 'bg-blue-600 text-white';
+        let badgeTxt = 'PROCESO';
+        if (isStart) {
+          headerBg = 'bg-purple-600 text-white';
+          badgeTxt = 'INICIO';
+        } else if (isEnd) {
+          headerBg = 'bg-emerald-600 text-white';
+          badgeTxt = 'FIN';
+        } else if (n.type === 'D' || n.type === 'M') {
+          headerBg = 'bg-amber-500 text-slate-950';
+          badgeTxt = 'DECISIÓN';
+        } else if (n.type === 'N') {
+          headerBg = 'bg-slate-600 text-white';
+          badgeTxt = 'NOTA';
+        }
+
+        const ringClass = isSelected ? 'ring-4 ring-[#039AE5] border-[#039AE5]' : 'border-slate-300';
+        const hasMedia = (n.note && n.note.trim()) || (n.image && n.image.trim());
+
+        return `
+          <div data-node-id="${n.id}" onmousedown="startNodeDrag(event, ${n.id})" onclick="selectDiagramNode(event, ${n.id})" style="left:${n.x || 60}px; top:${n.y || 60}px; width:235px;" class="node-card absolute bg-white rounded-xl border-2 ${ringClass} shadow-sm overflow-hidden cursor-grab active:cursor-grabbing">
+            <div class="${headerBg} px-2.5 py-1 text-[10px] font-extrabold tracking-wider flex items-center justify-between">
+              <span>${badgeTxt}</span>
+              <span class="font-mono-code opacity-85">#${n.id}</span>
+            </div>
+            <div class="p-2.5 text-xs font-semibold text-slate-800 leading-snug line-clamp-3">
+              ${n.text || '(Sin texto)'}
+            </div>
+            ${hasMedia ? `<div class="px-2.5 pb-2 flex items-center gap-1.5 text-[10px] font-bold text-[#039AE5]"><i data-lucide="paperclip" class="w-3 h-3"></i> Referencia adjunta</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      drawDiagramEdges(eq, svgLayer);
+      populateInspector();
+      lucide.createIcons();
+    }
+
+    function drawDiagramEdges(eq, svgLayer) {
+      const defs = svgLayer.querySelector('defs').outerHTML;
+      let pathsHtml = '';
+      const cardW = 235;
+      const cardH = 88;
+
+      Object.values(eq.nodes || {}).forEach(src => {
+        (src.out || []).forEach(edge => {
+          const dst = eq.nodes[edge.to];
+          if (!dst) return;
+
+          const x1 = (src.x || 0) + cardW / 2;
+          const y1 = (src.y || 0) + cardH;
+          const x2 = (dst.x || 0) + cardW / 2;
+          const y2 = (dst.y || 0);
+
+          const lbl = (edge.label || '').trim();
+          const isYes = lbl.toLowerCase().startsWith('s');
+          const isNo = lbl.toLowerCase().startsWith('n');
+
+          const strokeColor = isYes ? '#059669' : isNo ? '#DC2626' : '#64748B';
+          const markerId = isYes ? 'arrow-yes' : isNo ? 'arrow-no' : 'arrow-default';
+
+          const midY = (y1 + y2) / 2;
+          const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+
+          pathsHtml += `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="2.2" marker-end="url(#${markerId})" />`;
+
+          if (lbl) {
+            const lx = (x1 + x2) / 2;
+            const ly = midY;
+            pathsHtml += `
+              <rect x="${lx - 18}" y="${ly - 10}" width="36" height="20" rx="6" fill="white" stroke="${strokeColor}" stroke-width="1.5" />
+              <text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="${strokeColor}">${lbl}</text>
+            `;
+          }
+        });
+      });
+
+      svgLayer.innerHTML = defs + pathsHtml;
+    }
+
+    let dragState = null;
+    window.startNodeDrag = function(e, nodeId) {
+      if (e.button !== 0) return;
+      const eq = getCurrentAdmEquipment();
+      const node = eq?.nodes[nodeId];
+      if (!node) return;
+      dragState = {
+        nodeId,
+        startMouseX: e.clientX,
+        startMouseY: e.clientY,
+        origX: node.x || 0,
+        origY: node.y || 0,
+        moved: false
+      };
+    };
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragState) return;
+      const dx = (e.clientX - dragState.startMouseX) / appState.canvasZoom;
+      const dy = (e.clientY - dragState.startMouseY) / appState.canvasZoom;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragState.moved = true;
+
+      const eq = getCurrentAdmEquipment();
+      const node = eq?.nodes[dragState.nodeId];
+      if (!node) return;
+
+      node.x = Math.max(10, Math.round(dragState.origX + dx));
+      node.y = Math.max(10, Math.round(dragState.origY + dy));
+
+      const cardEl = document.querySelector(`[data-node-id="${dragState.nodeId}"]`);
+      if (cardEl) {
+        cardEl.style.left = `${node.x}px`;
+        cardEl.style.top = `${node.y}px`;
+      }
+      const svgLayer = document.getElementById('diagram-edges-svg');
+      if (svgLayer) drawDiagramEdges(eq, svgLayer);
+    });
+
+    window.addEventListener('mouseup', () => {
+      dragState = null;
+    });
+
+    window.selectDiagramNode = function(e, nodeId) {
+      e.stopPropagation();
+      appState.selectedNodeId = Number(nodeId);
+      renderBuilderCanvas();
+    };
+
+    function populateInspector() {
+      const eq = getCurrentAdmEquipment();
+      const emptyEl = document.getElementById('inspector-empty');
+      const formEl = document.getElementById('inspector-form');
+      const badgeEl = document.getElementById('insp-node-badge');
+
+      if (!eq || !appState.selectedNodeId || !eq.nodes[appState.selectedNodeId]) {
+        emptyEl?.classList.remove('hidden');
+        formEl?.classList.add('hidden');
+        if (badgeEl) badgeEl.textContent = 'Ninguno';
+        return;
+      }
+
+      const node = eq.nodes[appState.selectedNodeId];
+      emptyEl.classList.add('hidden');
+      formEl.classList.remove('hidden');
+      badgeEl.textContent = `Bloque #${node.id}`;
+
+      const normalizedType = (node.type === 'M' || node.type === 'D') ? 'D' : (node.type === 'T' ? 'T' : 'P');
+      document.getElementById('insp-type').value = normalizedType;
+      document.getElementById('insp-text').value = node.text || '';
+      document.getElementById('insp-note').value = node.note || '';
+      document.getElementById('insp-image-url').value = node.image || '';
+
+      const isStart = Number(eq.startId) === Number(node.id);
+      const startBtn = document.getElementById('insp-set-start-btn');
+      startBtn.textContent = isStart ? '✓ Es el Inicio' : 'Marcar como Inicio';
+      startBtn.className = isStart
+        ? 'w-full py-2 px-2.5 rounded-xl border border-purple-300 bg-purple-100 text-purple-800 text-xs font-extrabold cursor-pointer'
+        : 'w-full py-2 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer';
+
+      const allNodesOptions = `<option value="">-- Fin del flujo / Sin conexión --</option>` +
+        Object.values(eq.nodes)
+          .filter(other => other.id !== node.id)
+          .map(other => `<option value="${other.id}">#${other.id} — ${(other.text || '').slice(0, 42)}</option>`)
+          .join('');
+
+      const singleWrap = document.getElementById('insp-conn-single');
+      const decWrap = document.getElementById('insp-conn-decision');
+
+      if (normalizedType === 'D') {
+        singleWrap.classList.add('hidden');
+        decWrap.classList.remove('hidden');
+        const yesSel = document.getElementById('insp-out-yes');
+        const noSel = document.getElementById('insp-out-no');
+        yesSel.innerHTML = allNodesOptions;
+        noSel.innerHTML = allNodesOptions;
+
+        const yesEdge = (node.out || []).find(e => (e.label || '').toLowerCase().startsWith('s')) || (node.out || [])[0];
+        const noEdge = (node.out || []).find(e => (e.label || '').toLowerCase().startsWith('n')) || (node.out || [])[1];
+        yesSel.value = yesEdge ? String(yesEdge.to) : '';
+        noSel.value = noEdge ? String(noEdge.to) : '';
+      } else {
+        decWrap.classList.add('hidden');
+        singleWrap.classList.remove('hidden');
+        const nextSel = document.getElementById('insp-out-next');
+        nextSel.innerHTML = allNodesOptions;
+        nextSel.value = (node.out && node.out[0]) ? String(node.out[0].to) : '';
+      }
+    }
+
+    window.updateSelectedNodeFromInspector = function() {
+      const eq = getCurrentAdmEquipment();
+      const node = eq?.nodes[appState.selectedNodeId];
+      if (!node) return;
+
+      node.type = document.getElementById('insp-type').value;
+      node.text = document.getElementById('insp-text').value;
+      node.note = document.getElementById('insp-note').value;
+      node.image = document.getElementById('insp-image-url').value.trim();
+
+      renderBuilderCanvas();
+    };
+
+    window.updateSelectedNodeConnections = function() {
+      const eq = getCurrentAdmEquipment();
+      const node = eq?.nodes[appState.selectedNodeId];
+      if (!node) return;
+
+      if (node.type === 'D' || node.type === 'M') {
+        const yVal = document.getElementById('insp-out-yes').value;
+        const nVal = document.getElementById('insp-out-no').value;
+        const newOut = [];
+        if (yVal) newOut.push({ to: Number(yVal), label: 'Sí' });
+        if (nVal) newOut.push({ to: Number(nVal), label: 'No' });
+        node.out = newOut;
+      } else {
+        const nextVal = document.getElementById('insp-out-next').value;
+        node.out = nextVal ? [{ to: Number(nextVal), label: '' }] : [];
+      }
+      renderBuilderCanvas();
+    };
+
+    window.setAsStartNode = function() {
+      const eq = getCurrentAdmEquipment();
+      if (!eq || !appState.selectedNodeId) return;
+      eq.startId = Number(appState.selectedNodeId);
+      renderBuilderCanvas();
+      showToast(`Bloque #${eq.startId} definido como inicio del flujo.`, 'success');
+    };
+
+    window.deleteSelectedNode = function() {
+      const eq = getCurrentAdmEquipment();
+      const targetId = Number(appState.selectedNodeId);
+      if (!eq || !targetId) return;
+
+      delete eq.nodes[targetId];
+      Object.values(eq.nodes).forEach(n => {
+        n.out = (n.out || []).filter(e => Number(e.to) !== targetId);
+      });
+
+      const remIds = Object.keys(eq.nodes).map(Number);
+      if (Number(eq.startId) === targetId && remIds.length > 0) {
+        eq.startId = remIds[0];
+      }
+
+      appState.selectedNodeId = null;
+      renderBuilderCanvas();
+      showToast(`Bloque #${targetId} eliminado.`, 'info');
+    };
+
+    window.handleNodeImageUpload = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxW = 720;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.78);
+          document.getElementById('insp-image-url').value = compressed;
+          updateSelectedNodeFromInspector();
+          showToast('Imagen adjuntada al paso.', 'success');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearNodeImage = function() {
+      document.getElementById('insp-image-url').value = '';
+      updateSelectedNodeFromInspector();
+    };
+
+    // Importador nativo de CSV exportado desde Lucidchart
+    window.handleLucidCsvUpload = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const rows = parseCsvRows(e.target.result);
+          if (rows.length < 2) throw new Error('Archivo vacío');
+
+          const headers = rows[0].map(h => h.trim());
+          const idxId = headers.indexOf('id');
+          const idxNombre = headers.indexOf('Nombre');
+          const idxPageId = headers.indexOf('ID de página');
+          const idxOrig = headers.indexOf('Origen de línea');
+          const idxDest = headers.indexOf('Destino de la línea');
+          const idxText = headers.indexOf('Área de texto 1');
+
+          if (idxId === -1 || idxNombre === -1 || idxText === -1) {
+            throw new Error('Formato CSV no reconocido como Shape Data de Lucidchart.');
+          }
+
+          const pagesMap = {};
+          const items = [];
+
+          for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || r.length <= idxNombre) continue;
+            const id = Number(r[idxId]);
+            const nombre = (r[idxNombre] || '').trim();
+            const pageId = Number(r[idxPageId] || 0);
+            const text = (r[idxText] || '').trim();
+            const orig = r[idxOrig] ? Number(r[idxOrig]) : null;
+            const dest = r[idxDest] ? Number(r[idxDest]) : null;
+
+            if (nombre === 'Página') {
+              pagesMap[id] = { id, name: text || `Equipo ${id}`, rows: [] };
+            } else {
+              items.push({ id, nombre, pageId, text, orig, dest });
+            }
+          }
+
+          items.forEach(it => {
+            if (pagesMap[it.pageId]) pagesMap[it.pageId].rows.push(it);
+          });
+
+          const plant = getPlant(appState.admPlantId);
+          const machine = getMachine(plant, appState.admMachineId);
+          let importedCount = 0;
+
+          Object.values(pagesMap).forEach(pg => {
+            const nodesMap = {};
+            const order = [];
+            pg.rows.forEach(it => {
+              if (['Terminador', 'Proceso', 'Decisión', 'Rectángulo', 'Diamante'].includes(it.nombre)) {
+                const tMap = { Terminador: 'T', Proceso: 'P', Decisión: 'D', Rectángulo: 'P', Diamante: 'D' };
+                nodesMap[it.id] = {
+                  id: it.id,
+                  type: tMap[it.nombre] || 'P',
+                  text: it.text,
+                  out: [],
+                  note: '',
+                  image: '',
+                  x: 100,
+                  y: 100
+                };
+                order.push(it.id);
+              }
+            });
+
+            pg.rows.filter(it => it.nombre === 'Línea').forEach(ln => {
+              if (ln.orig && nodesMap[ln.orig]) {
+                let target = ln.dest;
+                if (!target && nodesMap[ln.orig].type === 'T') {
+                  const pos = order.indexOf(ln.orig);
+                  if (pos >= 0 && pos + 1 < order.length) target = order[pos + 1];
+                }
+                if (target && nodesMap[target]) {
+                  nodesMap[ln.orig].out.push({ to: target, label: ln.text });
+                }
+              }
+            });
+
+            order.forEach((nid, idx) => {
+              const n = nodesMap[nid];
+              if (n.out.length === 0 && !n.text.toLowerCase().includes('fin') && idx + 1 < order.length) {
+                n.out.push({ to: order[idx + 1], label: '' });
+              }
+            });
+
+            if (order.length > 0) {
+              const startNode = order.find(nid => nodesMap[nid].type === 'T' && !nodesMap[nid].text.toLowerCase().includes('fin')) || order[0];
+              const eqObj = {
+                id: `eq_csv_${Date.now()}_${pg.id}`,
+                name: pg.name,
+                startId: startNode,
+                nodes: nodesMap
+              };
+              computeBfsLayout(eqObj);
+              machine.equipments.push(eqObj);
+              appState.admEquipmentId = eqObj.id;
+              importedCount++;
+            }
+          });
+
+          if (importedCount > 0) {
+            syncAllSelectors();
+            renderBuilderCanvas();
+            saveCatalogToFirestore(true);
+            showToast(`Se importaron ${importedCount} diagrama(s) desde Lucidchart.`, 'success');
+          } else {
+            showToast('No se encontraron pestañas válidas en el CSV.', 'error');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Error al procesar el CSV de Lucidchart.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const nxt = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && nxt === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cur);
+            cur = '';
+          } else if (ch === '\r' && nxt === '\n') {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(cur);
+            rows.push(row);
+            row = [];
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+      }
+      if (cur.length > 0 || row.length > 0) {
+        row.push(cur);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    // =========================================================================
+    // 6. DASHBOARD ANALÍTICO, GRÁFICOS Y EXPORTACIÓN CSV
+    // =========================================================================
+    function formatDuration(sec) {
+      const s = Math.round(Number(sec) || 0);
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}m ${rem}s`;
+    }
+
+    function getFilteredLogs() {
+      const pFilter = document.getElementById('dash-filter-plant')?.value || 'ALL';
+      const mFilter = document.getElementById('dash-filter-machine')?.value || 'ALL';
+      const eFilter = document.getElementById('dash-filter-equipment')?.value || 'ALL';
+
+      return (appState.logs || []).filter(log => {
+        if (pFilter !== 'ALL' && log.plantId !== pFilter) return false;
+        if (mFilter !== 'ALL' && log.machineId !== mFilter) return false;
+        if (eFilter !== 'ALL' && (log.equipmentName || '').trim() !== eFilter && log.equipmentId !== eFilter) return false;
+        return true;
+      });
+    }
+
+    window.renderDashboard = function() {
+      const logs = getFilteredLogs();
+      const total = logs.length;
+
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('dash-table-count').textContent = `${total} registros`;
+
+      if (total === 0) {
+        document.getElementById('kpi-mttr').textContent = '0s';
+        document.getElementById('kpi-resolved-rate').textContent = '0%';
+        document.getElementById('kpi-top-eq').textContent = 'Sin datos';
+        document.getElementById('kpi-top-eq-sub').textContent = 'Ejecuta un diagnóstico para ver métricas';
+        document.getElementById('dash-logs-tbody').innerHTML = `
+          <tr>
+            <td colspan="8" class="py-10 text-center text-slate-400 text-xs sm:text-sm">
+              Aún no hay diagnósticos registrados con los filtros seleccionados.
+            </td>
+          </tr>
+        `;
+        updateDashboardCharts([]);
+        return;
+      }
+
+      const avgSec = logs.reduce((acc, l) => acc + (Number(l.totalDurationSec) || 0), 0) / total;
+      const resolvedCount = logs.filter(l => (l.outcome || '').includes('Resuelto')).length;
+      const resolvedPct = Math.round((resolvedCount / total) * 100);
+
+      const eqCounts = {};
+      logs.forEach(l => {
+        const key = l.equipmentName || 'Equipo';
+        eqCounts[key] = (eqCounts[key] || 0) + 1;
+      });
+      const topEntry = Object.entries(eqCounts).sort((a, b) => b[1] - a[1])[0];
+
+      document.getElementById('kpi-mttr').textContent = formatDuration(avgSec);
+      document.getElementById('kpi-resolved-rate').textContent = `${resolvedPct}%`;
+      document.getElementById('kpi-top-eq').textContent = topEntry ? topEntry[0] : '—';
+      document.getElementById('kpi-top-eq-sub').textContent = topEntry ? `${topEntry[1]} intervenciones registradas` : '';
+
+      const tbody = document.getElementById('dash-logs-tbody');
+      tbody.innerHTML = logs.map((l, idx) => {
+        const dt = l.timestamp ? new Date(l.timestamp).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+        const isRes = (l.outcome || '').includes('Resuelto');
+        const badge = isRes
+          ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Resuelto en Línea</span>`
+          : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Escalado a Mecánico</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition-colors">
+            <td class="py-3 px-4 font-mono-code text-xs text-slate-600">${dt}</td>
+            <td class="py-3 px-4 font-semibold text-slate-800">${l.plantName || ''} <span class="text-slate-400">•</span> ${l.machineName || ''}</td>
+            <td class="py-3 px-4 font-bold text-slate-900">${l.equipmentName || ''}</td>
+            <td class="py-3 px-4 text-slate-700">${l.operator || '—'} <span class="text-xs text-slate-400">(${l.shift || ''})</span></td>
+            <td class="py-3 px-4 font-semibold text-slate-700">${l.stepsCount || 0}</td>
+            <td class="py-3 px-4 font-mono-code font-bold text-[#039AE5]">${formatDuration(l.totalDurationSec)}</td>
+            <td class="py-3 px-4">${badge}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="openLogDetailModal(${idx})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer">
+                Ver Pasos
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateDashboardCharts(logs);
+    };
+
+    window.openLogDetailModal = function(filteredIndex) {
+      const logs = getFilteredLogs();
+      const log = logs[filteredIndex];
+      if (!log) return;
+
+      document.getElementById('detail-modal-title').textContent = `${log.equipmentName} — ${log.machineName}`;
+      document.getElementById('detail-modal-sub').textContent = `Operador: ${log.operator} (${log.shift}) • Tiempo total: ${formatDuration(log.totalDurationSec)}`;
+
+      const steps = log.stepsDetail || [];
+      document.getElementById('detail-modal-body').innerHTML = steps.length === 0
+        ? `<p class="text-slate-500">Sin desglose individual disponible.</p>`
+        : steps.map((st, i) => `
+            <div class="p-3 rounded-xl border ${st.isBacktrack ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} flex items-start justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Paso ${i + 1} • ID #${st.nodeId}</span>
+                <p class="font-bold text-slate-900 mt-0.5">${st.text}</p>
+                <p class="text-xs font-semibold text-[#039AE5] mt-1">Acción: ${st.choiceLabel}</p>
+              </div>
+              <span class="font-mono-code text-xs font-extrabold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 shrink-0">
+                ${st.durationSec}s
+              </span>
+            </div>
+          `).join('');
+
+      document.getElementById('modal-log-detail').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    function updateDashboardCharts(logs) {
+      if (typeof Chart === 'undefined') return;
+
+      const byEqCount = {};
+      const byEqTime = {};
+      let resolved = 0;
+      let escalated = 0;
+
+      logs.forEach(l => {
+        const eq = l.equipmentName || 'Otro';
+        byEqCount[eq] = (byEqCount[eq] || 0) + 1;
+        if (!byEqTime[eq]) byEqTime[eq] = { sum: 0, count: 0 };
+        byEqTime[eq].sum += Number(l.totalDurationSec) || 0;
+        byEqTime[eq].count += 1;
+        if ((l.outcome || '').includes('Resuelto')) resolved++;
+        else escalated++;
+      });
+
+      const labels = Object.keys(byEqCount);
+      const counts = labels.map(k => byEqCount[k]);
+      const avgTimes = labels.map(k => Math.round(byEqTime[k].sum / byEqTime[k].count));
+
+      if (chartInstances.eq) chartInstances.eq.destroy();
+      if (chartInstances.time) chartInstances.time.destroy();
+      if (chartInstances.outcome) chartInstances.outcome.destroy();
+
+      const ctxEq = document.getElementById('chart-by-equipment');
+      const ctxTime = document.getElementById('chart-avg-time');
+      const ctxOut = document.getElementById('chart-outcomes');
+      if (!ctxEq || !ctxTime || !ctxOut) return;
+
+      chartInstances.eq = new Chart(ctxEq, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{ label: 'Fallas', data: counts, backgroundColor: '#039AE5', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      chartInstances.time = new Chart(ctxTime, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{ label: 'Segundos', data: avgTimes, backgroundColor: '#F59E0B', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      chartInstances.outcome = new Chart(ctxOut, {
+        type: 'doughnut',
+        data: {
+          labels: ['Resuelto en Línea', 'Escalado a Mecánico'],
+          datasets: [{ data: [resolved, escalated], backgroundColor: ['#059669', '#D97706'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    window.exportLogsCsv = function() {
+      const logs = getFilteredLogs();
+      if (!logs.length) {
+        showToast('No hay registros para exportar.', 'info');
+        return;
+      }
+      const headers = ['Fecha', 'Planta', 'Linea', 'Equipo', 'Operador', 'Turno', 'Orden', 'Pasos', 'Tiempo_Total_Seg', 'Resultado'];
+      const lines = [headers.join(',')];
+      logs.forEach(l => {
+        const row = [
+          `"${l.dateIso || ''}"`,
+          `"${(l.plantName || '').replace(/"/g, '""')}"`,
+          `"${(l.machineName || '').replace(/"/g, '""')}"`,
+          `"${(l.equipmentName || '').replace(/"/g, '""')}"`,
+          `"${(l.operator || '').replace(/"/g, '""')}"`,
+          `"${(l.shift || '').replace(/"/g, '""')}"`,
+          `"${(l.orderNote || '').replace(/"/g, '""')}"`,
+          l.stepsCount || 0,
+          l.totalDurationSec || 0,
+          `"${(l.outcome || '').replace(/"/g, '""')}"`
+        ];
+        lines.push(row.join(','));
+      });
+
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `IndusFlow_Manta_Registros_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado.', 'success');
+    };
+
+    // =========================================================================
+    // 7. INICIALIZACIÓN AL CARGAR LA PÁGINA
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateAdminLockBadge();
+      syncAllSelectors();
+      renderBuilderCanvas();
+      renderDashboard();
+      lucide.createIcons();
+      initFirebase();
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('admin') === '1') {
+        openAdminLoginModal();
+      }
+
+      // Sincronizar automáticamente si se registra un diagnóstico en otra pestaña del mismo navegador
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'indusflow_logs_v1' || ev.key === 'indusflow_catalog_v1') {
+          loadLocalFallbackData();
+        }
+      });
+    });
+  </script>
+</body>
+</html>
